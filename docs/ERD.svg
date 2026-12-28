@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 540" width="980" height="540" font-family="Noto Sans TC, Microsoft JhengHei, sans-serif">
+  <defs>
+    <marker id="arrowGreen" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#1e4d3b" />
+    </marker>
+    <marker id="arrowTeal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#2b6b72" />
+    </marker>
+    <marker id="arrowBrass" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#b87e14" />
+    </marker>
+    <marker id="arrowRed" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#b5382a" />
+    </marker>
+  </defs>
+
+  <!-- 背景紙面 -->
+  <rect x="0" y="0" width="980" height="540" fill="#fbf8f1" />
+  <rect x="14" y="14" width="952" height="512" fill="none" stroke="#1d241f" stroke-width="2" />
+  <rect x="20" y="20" width="940" height="500" fill="none" stroke="#cfc6b2" stroke-width="1" />
+
+  <!-- 標題 -->
+  <text x="42" y="54" font-size="11" font-weight="700" fill="#b5382a" letter-spacing="1.5">ENTITY-RELATIONSHIP DIAGRAM (3NF NORMALIZED)</text>
+  <text x="42" y="82" font-size="22" font-weight="900" fill="#1d241f">個人資產與複式記帳系統｜五表實體關聯圖（ERD）</text>
+  <line x1="42" y1="96" x2="938" y2="96" stroke="#1d241f" stroke-width="1.5" />
+
+  <!-- 連線（先畫底層） -->
+  <!-- users -> journal_entries (1:N) -->
+  <line x1="168" y1="262" x2="168" y2="306" stroke="#1e4d3b" stroke-width="2.2" marker-end="url(#arrowGreen)" />
+  <text x="178" y="290" font-size="12" font-weight="700" fill="#1e4d3b">1 : N</text>
+
+  <!-- users -> accounts (1:N) -->
+  <polyline points="296,192 500,192 500,320 672,320" fill="none" stroke="#1e4d3b" stroke-width="2.2" marker-end="url(#arrowGreen)" />
+  <text x="366" y="182" font-size="12" font-weight="700" fill="#1e4d3b">1 : N (user_id)</text>
+
+  <!-- account_types -> accounts (1:N) -->
+  <line x1="806" y1="252" x2="806" y2="294" stroke="#2b6b72" stroke-width="2.2" marker-end="url(#arrowTeal)" />
+  <text x="816" y="279" font-size="12" font-weight="700" fill="#2b6b72">1 : N</text>
+
+  <!-- journal_entries -> journal_lines (1:N) -->
+  <line x1="306" y1="406" x2="366" y2="406" stroke="#b87e14" stroke-width="2.2" marker-end="url(#arrowBrass)" />
+  <text x="319" y="396" font-size="12" font-weight="700" fill="#b87e14">1 : N</text>
+
+  <!-- accounts -> journal_lines (1:N) -->
+  <polyline points="672,406 606,406" fill="none" stroke="#b87e14" stroke-width="2.2" marker-end="url(#arrowBrass)" />
+  <text x="619" y="396" font-size="12" font-weight="700" fill="#b87e14">1 : N</text>
+
+  <!-- Self-FK: journal_entries.reversed_entry_id -> entry_id -->
+  <path d="M 60 368 C 28 368, 28 454, 60 454" fill="none" stroke="#b5382a" stroke-width="2" marker-end="url(#arrowRed)" />
+  <rect x="60" y="478" width="246" height="28" rx="2" fill="#f8e6e3" stroke="#b5382a" stroke-width="1" />
+  <text x="72" y="497" font-size="11.5" font-weight="700" fill="#b5382a">↻ Self-FK: reversed_entry_id → entry_id</text>
+
+  <!-- Entity 1: users -->
+  <g transform="translate(60, 128)">
+    <rect width="236" height="134" fill="#ffffff" stroke="#1d241f" stroke-width="1.6" />
+    <rect width="236" height="34" fill="#1e4d3b" />
+    <text x="12" y="22" font-size="14" font-weight="700" fill="#f6e7c0">users（會員表）</text>
+    <text x="12" y="56" font-size="12.5" font-family="Consolas, monospace" font-weight="700" fill="#1e4d3b">PK  user_id</text>
+    <text x="12" y="78" font-size="12.5" font-family="Consolas, monospace" fill="#1d241f">    username (UNIQUE)</text>
+    <text x="12" y="100" font-size="12.5" font-family="Consolas, monospace" fill="#1d241f">    password_hash (SHA-256)</text>
+    <text x="12" y="122" font-size="12.5" font-family="Consolas, monospace" fill="#4e5850">    created_at</text>
+  </g>
+
+  <!-- Entity 2: account_types -->
+  <g transform="translate(672, 128)">
+    <rect width="266" height="124" fill="#ffffff" stroke="#1d241f" stroke-width="1.6" />
+    <rect width="266" height="34" fill="#2b6b72" />
+    <text x="12" y="22" font-size="14" font-weight="700" fill="#f6e7c0">account_types（會計類別）</text>
+    <text x="12" y="56" font-size="12.5" font-family="Consolas, monospace" font-weight="700" fill="#2b6b72">PK  type_id</text>
+    <text x="12" y="78" font-size="12.5" font-family="Consolas, monospace" fill="#1d241f">    name (五大類科目)</text>
+    <text x="12" y="100" font-size="12.5" font-family="Consolas, monospace" fill="#4e5850">    normal_balance (DEBIT/CREDIT)</text>
+  </g>
+
+  <!-- Entity 3: journal_entries -->
+  <g transform="translate(60, 308)">
+    <rect width="246" height="160" fill="#ffffff" stroke="#1d241f" stroke-width="1.6" />
+    <rect width="246" height="34" fill="#1e4d3b" />
+    <text x="12" y="22" font-size="14" font-weight="700" fill="#f6e7c0">journal_entries（傳票主檔）</text>
+    <text x="12" y="56" font-size="12.5" font-family="Consolas, monospace" font-weight="700" fill="#1e4d3b">PK  entry_id</text>
+    <text x="12" y="77" font-size="12.5" font-family="Consolas, monospace" fill="#1e4d3b">FK  user_id → users</text>
+    <text x="12" y="98" font-size="12.5" font-family="Consolas, monospace" fill="#b5382a">FK  reversed_entry_id (NULL)</text>
+    <text x="12" y="119" font-size="12.5" font-family="Consolas, monospace" fill="#1d241f">    entry_date</text>
+    <text x="12" y="140" font-size="12.5" font-family="Consolas, monospace" fill="#4e5850">    description / created_at</text>
+  </g>
+
+  <!-- Entity 4: journal_lines -->
+  <g transform="translate(368, 326)">
+    <rect width="236" height="142" fill="#ffffff" stroke="#1d241f" stroke-width="1.6" />
+    <rect width="236" height="34" fill="#c98f21" />
+    <text x="12" y="22" font-size="14" font-weight="700" fill="#1d241f">journal_lines（分錄明細）</text>
+    <text x="12" y="56" font-size="12.5" font-family="Consolas, monospace" font-weight="700" fill="#9a6b0d">PK  line_id</text>
+    <text x="12" y="78" font-size="12.5" font-family="Consolas, monospace" fill="#1e4d3b">FK  entry_id → entries</text>
+    <text x="12" y="100" font-size="12.5" font-family="Consolas, monospace" fill="#2b6b72">FK  account_id → accounts</text>
+    <text x="12" y="122" font-size="12.5" font-family="Consolas, monospace" fill="#1d241f">    amount (+借 / -貸, SUM=0)</text>
+  </g>
+
+  <!-- Entity 5: accounts -->
+  <g transform="translate(672, 296)">
+    <rect width="266" height="172" fill="#ffffff" stroke="#1d241f" stroke-width="1.6" />
+    <rect width="266" height="34" fill="#2b6b72" />
+    <text x="12" y="22" font-size="14" font-weight="700" fill="#f6e7c0">accounts（帳戶地契表）</text>
+    <text x="12" y="56" font-size="12.5" font-family="Consolas, monospace" font-weight="700" fill="#2b6b72">PK  account_id</text>
+    <text x="12" y="77" font-size="12.5" font-family="Consolas, monospace" fill="#2b6b72">FK  type_id → account_types</text>
+    <text x="12" y="98" font-size="12.5" font-family="Consolas, monospace" fill="#1e4d3b">FK  user_id → users</text>
+    <text x="12" y="119" font-size="12.5" font-family="Consolas, monospace" fill="#1d241f">    name</text>
+    <text x="12" y="140" font-size="12.5" font-family="Consolas, monospace" fill="#4e5850">    is_active (軟停用旗標)</text>
+    <text x="12" y="160" font-size="12.5" font-family="Consolas, monospace" fill="#4e5850">    created_at</text>
+  </g>
+
+  <!-- 3NF 註解盒 -->
+  <rect x="368" y="482" width="570" height="26" fill="#e4ede8" stroke="#1e4d3b" stroke-width="1" />
+  <text x="380" y="499" font-size="11.5" font-weight="700" fill="#143629">3NF 設計：journal_lines 不重複儲存 user_id，透過 entry_id 關聯回 journal_entries 確認歸屬</text>
+</svg>
