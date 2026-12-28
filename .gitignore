@@ -1,0 +1,18 @@
+# 作業系統與編輯器暫存
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# 本機設定與憑證（避免誤傳私密金鑰或正式資料庫 ID）
+.env
+.env.*
+config.local.js
+*.secret
+
+# 備份與草稿暫存
+*.bak
+*_backup_*
+*.tmp
+__pycache__/

@@ -1,0 +1,3397 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>大富翁 · 複式記帳帝國</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- 全部外部 JS 改為 defer，絕不阻塞 5 秒開場動畫與畫面首次渲染 -->
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <style>
+    :root {
+      --desk: #e5dfd1;
+      --desk-dot: rgba(29, 36, 31, 0.08);
+      --paper: #fbf8f1;
+      --paper-alt: #f2ecde;
+      --ink: #1d241f;
+      --ink-soft: #4e5850;
+      --ink-muted: #768077;
+      --line: #cfc6b2;
+      --line-strong: #2c352f;
+      --green: #1e4d3b;
+      --green-dark: #143629;
+      --green-tint: #e4ede8;
+      --red: #b5382a;
+      --red-tint: #f8e6e3;
+      --brass: #c98f21;
+      --brass-soft: #f5e6c4;
+      --teal: #2b6b72;
+      --teal-tint: #e2eff0;
+      --font-sans: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+      --font-serif: "Noto Serif TC", Georgia, "PMingLiU", serif;
+      --font-mono: "IBM Plex Mono", "Courier New", ui-monospace, monospace;
+      --shadow-paper: 5px 5px 0 rgba(29, 36, 31, 0.14);
+      --shadow-hard: 3px 3px 0 #1d241f;
+    }
+
+    /* ===== 商店解鎖主題書皮（動態切換） ===== */
+    body[data-theme="burgundy"] {
+      --desk: #e8ddd9;
+      --paper: #fcf8f5;
+      --paper-alt: #f3e8e2;
+      --green: #6b1d28;
+      --green-dark: #4c121b;
+      --green-tint: #f4e2e5;
+      --brass: #c88d2c;
+      --brass-soft: #f6e7c8;
+      --teal: #7c4d2b;
+      --teal-tint: #f2e8df;
+    }
+    body[data-theme="navy"] {
+      --desk: #dce2ea;
+      --paper: #f8fafc;
+      --paper-alt: #eaf0f6;
+      --green: #1b365d;
+      --green-dark: #112440;
+      --green-tint: #e2ebf5;
+      --brass: #c28e2e;
+      --brass-soft: #f4e8ca;
+      --teal: #2d5d7b;
+      --teal-tint: #e3eff6;
+    }
+    body[data-theme="obsidian"] {
+      --desk: #d8d6d0;
+      --paper: #faf9f6;
+      --paper-alt: #eeece6;
+      --green: #1f2326;
+      --green-dark: #101214;
+      --green-tint: #e6e8ea;
+      --brass: #c99732;
+      --brass-soft: #f5e8c7;
+      --teal: #3f5259;
+      --teal-tint: #e6ecee;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background-color: var(--desk);
+      background-image:
+        radial-gradient(var(--desk-dot) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(255,255,255,0.22), rgba(0,0,0,0.03));
+      background-size: 18px 18px, 100% 100%;
+      overflow-x: hidden;
+      transition: background-color 0.25s ease;
+    }
+
+    .mono-num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    /* ===== 5秒開場動畫（零外部依賴、GPU 加速、純 CSS + 雙保底防卡死） ===== */
+    #intro-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background:
+        radial-gradient(circle at 50% 42%, #245743 0%, #163629 52%, #0e221a 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      opacity: 1;
+      visibility: visible;
+      will-change: opacity;
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+      /* 純 CSS 保底：即使極端環境完全禁掉 JS，第 5.4 秒仍自動淡出隱藏 */
+      animation: introCssFailsafe 0.45s ease 5.4s forwards;
+    }
+    @keyframes introCssFailsafe {
+      to { opacity: 0; visibility: hidden; pointer-events: none; }
+    }
+    #intro-overlay.fade-out {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    .intro-rain {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .rain-piece {
+      position: absolute;
+      top: -60px;
+      display: grid;
+      place-items: center;
+      font-family: Georgia, serif;
+      font-weight: 900;
+      user-select: none;
+      will-change: transform;
+      animation: coinRainFall var(--dur, 2.8s) linear var(--delay, 0s) infinite;
+    }
+    .rain-coin {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 32% 30%, #fff6c4 0%, #f0b942 58%, #9c6a10 100%);
+      border: 2px solid #fbe394;
+      box-shadow: inset 0 0 0 3px rgba(122, 78, 8, 0.35), 0 4px 12px rgba(0, 0, 0, 0.35);
+      color: #5c3902;
+      font-size: 16px;
+    }
+    .rain-bill {
+      width: 42px;
+      height: 24px;
+      border-radius: 2px;
+      background: linear-gradient(135deg, #2d7a59, #1d593f);
+      border: 2px solid #ebd082;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.32);
+      color: #f6e7c0;
+      font-size: 13px;
+    }
+    .rain-gem {
+      width: 24px;
+      height: 24px;
+      color: #fbe088;
+      font-size: 24px;
+      text-shadow: 0 0 10px rgba(251, 224, 136, 0.75);
+    }
+    @keyframes coinRainFall {
+      0% {
+        transform: translate3d(0, -10vh, 0) rotate(0deg) scale(var(--sc, 1));
+        opacity: 0.95;
+      }
+      85% {
+        opacity: 0.95;
+      }
+      100% {
+        transform: translate3d(24px, 118vh, 0) rotate(360deg) scale(var(--sc, 1));
+        opacity: 0.15;
+      }
+    }
+    .intro-frame {
+      position: relative;
+      z-index: 2;
+      width: min(520px, 88vw);
+      padding: 40px 28px;
+      text-align: center;
+      border: 2px solid rgba(226, 189, 107, 0.72);
+      outline: 1px solid rgba(226, 189, 107, 0.35);
+      outline-offset: -10px;
+      background: rgba(14, 34, 26, 0.72);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.42);
+    }
+    .intro-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: #e2bd6b;
+      margin-bottom: 14px;
+    }
+    /* 骰子持續動態：先高速旋轉進場，接著 1.45s~5.0s 持續呼吸漂浮，不再定死 */
+    .intro-dice {
+      font-size: 4.5rem;
+      display: inline-block;
+      will-change: transform;
+      filter: drop-shadow(0 6px 16px rgba(226, 189, 107, 0.55));
+      animation:
+        diceSpinIn 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+        diceFloatPulse 1.8s ease-in-out 1.45s infinite;
+    }
+    @keyframes diceSpinIn {
+      0%   { transform: scale(0.42) rotate(0deg); opacity: 0; }
+      62%  { transform: scale(1.22) rotate(540deg); opacity: 1; }
+      100% { transform: scale(1) rotate(720deg); opacity: 1; }
+    }
+    @keyframes diceFloatPulse {
+      0%, 100% { transform: translateY(0px) scale(1) rotate(0deg); }
+      50%      { transform: translateY(-10px) scale(1.08) rotate(8deg); }
+    }
+    .intro-title {
+      font-family: var(--font-serif);
+      font-size: clamp(1.7rem, 4.4vw, 2.55rem);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      margin-top: 12px;
+      color: #f6e7c0;
+      opacity: 0;
+      transform: translateY(14px);
+      animation: introReveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) 1.35s forwards;
+    }
+    .intro-sub {
+      font-family: var(--font-mono);
+      color: #b7c9be;
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
+      margin-top: 8px;
+      opacity: 0;
+      transform: translateY(8px);
+      animation: introReveal 0.5s ease 1.6s forwards;
+    }
+    @keyframes introReveal {
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .intro-progress-wrap {
+      width: 100%;
+      max-width: 320px;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(226, 189, 107, 0.45);
+      margin: 26px auto 12px;
+      overflow: hidden;
+    }
+    /* 進度條改採 GPU transform: scaleX，純合成層 60fps 絲滑推進 */
+    .intro-progress-bar {
+      height: 100%;
+      width: 100%;
+      transform-origin: left center;
+      transform: scaleX(0);
+      will-change: transform;
+      background: linear-gradient(90deg, #a7781c, #e6c16d, #fff0b8);
+      animation: introBarFill 5s linear forwards;
+    }
+    @keyframes introBarFill {
+      from { transform: scaleX(0); }
+      to   { transform: scaleX(1); }
+    }
+    .intro-status {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: #e9d299;
+      letter-spacing: 0.04em;
+      min-height: 1.3em;
+    }
+
+    /* ===== 載入遮罩 ===== */
+    #loading-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 9500;
+      background: rgba(20, 32, 26, 0.58);
+      backdrop-filter: blur(2px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      color: #f6e7c0;
+    }
+    #loading-mask.show { display: flex; }
+    .loading-box {
+      background: var(--paper);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.35);
+      padding: 24px 34px;
+      text-align: center;
+    }
+
+    /* ===== 登入 / 註冊：雙開硬殼存摺封面 ===== */
+    #auth-view {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 46px 18px;
+    }
+    .auth-book {
+      display: grid;
+      grid-template-columns: 1.02fr 1.18fr;
+      border: 2px solid var(--ink);
+      box-shadow: 9px 9px 0 rgba(29, 36, 31, 0.22);
+      background: var(--paper);
+    }
+    .auth-spine {
+      background: var(--green);
+      color: #f4e6c1;
+      padding: 36px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-right: 2px solid var(--ink);
+      position: relative;
+    }
+    .auth-spine::after {
+      content: "";
+      position: absolute;
+      inset: 12px;
+      border: 1px solid rgba(244, 230, 193, 0.35);
+      pointer-events: none;
+    }
+    .brand-seal {
+      width: 52px;
+      height: 52px;
+      border: 2px solid #e2bd6b;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-serif);
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: #f4e6c1;
+      margin-bottom: 18px;
+      background: rgba(201, 143, 33, 0.16);
+    }
+    .auth-brand-title {
+      font-family: var(--font-serif);
+      font-size: 1.72rem;
+      font-weight: 900;
+      line-height: 1.3;
+      letter-spacing: 0.04em;
+      margin: 0 0 8px;
+    }
+    .auth-brand-en {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #c2d4c9;
+    }
+    .auth-motto {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px dashed rgba(244, 230, 193, 0.38);
+      font-size: 0.85rem;
+      color: #dce6e0;
+      line-height: 1.7;
+    }
+    .auth-paper {
+      padding: 36px 32px;
+      background: var(--paper);
+    }
+    .auth-slip-label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.16em;
+      color: var(--ink-muted);
+      margin-bottom: 10px;
+    }
+    .auth-paper .nav-tabs {
+      border-bottom: 2px solid var(--ink);
+      gap: 6px;
+      margin-bottom: 22px;
+    }
+    .auth-paper .nav-tabs .nav-link {
+      border: 1.5px solid transparent;
+      border-bottom: none;
+      border-radius: 0;
+      color: var(--ink-soft);
+      font-weight: 700;
+      padding: 8px 18px;
+      background: transparent;
+      margin-bottom: -2px;
+    }
+    .auth-paper .nav-tabs .nav-link.active {
+      background: var(--paper-alt);
+      color: var(--ink);
+      border-color: var(--ink);
+      border-bottom: 2px solid var(--paper-alt);
+    }
+    .auth-paper .form-control {
+      border: none;
+      border-bottom: 1.8px solid var(--line-strong);
+      border-radius: 0;
+      background: transparent;
+      padding: 8px 2px;
+      font-family: var(--font-mono);
+      box-shadow: none;
+    }
+    .auth-paper .form-control:focus {
+      border-bottom-color: var(--green);
+      background: rgba(30, 77, 59, 0.04);
+      box-shadow: none;
+    }
+
+    /* ===== 主工作台：左側硬殼書脊側欄 ＋ 右側紙本帳冊 ===== */
+    .workbench {
+      display: grid;
+      grid-template-columns: 228px minmax(0, 1fr);
+      min-height: 100vh;
+      max-width: 1380px;
+      margin: 0 auto;
+    }
+    .rail {
+      background: var(--green);
+      color: #f4e6c1;
+      border-right: 2px solid var(--ink);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 0 18px;
+      position: relative;
+      transition: background-color 0.25s ease;
+    }
+    .rail-brand {
+      padding: 0 18px 16px;
+      border-bottom: 1px solid rgba(244, 230, 193, 0.25);
+    }
+    .rail-brand-title {
+      font-family: var(--font-serif);
+      font-size: 1.18rem;
+      font-weight: 900;
+      color: #f7ebd0;
+      letter-spacing: 0.04em;
+      line-height: 1.25;
+    }
+    .rail-brand-sub {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      color: #c2d4c9;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin-top: 4px;
+      display: block;
+    }
+    .rail-user-box {
+      padding: 12px 18px;
+      border-bottom: 1px dashed rgba(244, 230, 193, 0.28);
+      font-size: 0.78rem;
+      color: #e6d7b0;
+      line-height: 1.45;
+      word-break: break-all;
+    }
+    .rail-vault {
+      margin: 12px 16px 14px;
+      padding: 10px 12px;
+      border: 1.5px solid #d4a648;
+      background: rgba(14, 24, 20, 0.42);
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .rail-vault:hover {
+      background: rgba(201, 143, 33, 0.22);
+      transform: translateY(-1px);
+    }
+    .rail-vault-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font-size: 0.8rem;
+    }
+    .rail-vault-label {
+      color: #dfc382;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .rail-vault-num {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 1.08rem;
+      color: #fbe6ae;
+    }
+    .rail-vault-cta {
+      margin-top: 4px;
+      font-size: 0.69rem;
+      color: #e6d39c;
+      letter-spacing: 0.04em;
+      text-align: right;
+    }
+
+    /* 側欄檔案夾索引籤 */
+    .rail-nav {
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+    .rail-nav .nav-item { width: 100%; }
+    .rail-nav .nav-link {
+      width: 100%;
+      text-align: left;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(244, 230, 193, 0.16);
+      border-right: none;
+      border-radius: 3px 0 0 3px;
+      color: #e2ebe5;
+      padding: 11px 14px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: background 0.15s ease, color 0.15s ease, padding-left 0.15s ease;
+    }
+    .rail-nav .nav-link:hover {
+      background: rgba(255, 255, 255, 0.13);
+      color: #ffffff;
+    }
+    .rail-nav .nav-link.active {
+      background: var(--desk);
+      color: var(--ink);
+      border-color: var(--ink);
+      border-right: 2px solid var(--desk);
+      margin-right: -2px;
+      position: relative;
+      z-index: 3;
+      padding-left: 16px;
+      box-shadow: -3px 3px 0 rgba(0, 0, 0, 0.14);
+    }
+    .nav-idx {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      opacity: 0.72;
+      min-width: 20px;
+    }
+    .rail-nav .nav-link.active .nav-idx {
+      color: var(--red);
+      opacity: 1;
+      font-weight: 700;
+    }
+
+    .rail-footer {
+      padding: 14px 16px 0;
+      margin-top: 14px;
+      border-top: 1px solid rgba(244, 230, 193, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rail-btn {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      border: 1.5px solid rgba(244, 230, 193, 0.55);
+      background: transparent;
+      color: #f4e6c1;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .rail-btn:hover { background: rgba(255, 255, 255, 0.12); }
+    .rail-btn-logout {
+      border-color: #df8d82;
+      color: #f5cbc5;
+    }
+    .rail-btn-logout:hover { background: rgba(181, 56, 42, 0.35); }
+
+    /* ===== 右側紙本作業區 ===== */
+    .canvas-area {
+      padding: 24px 28px 36px;
+      min-width: 0;
+    }
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      margin-bottom: 18px;
+      border-bottom: 2.5px solid var(--ink);
+    }
+    .page-head-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.18em;
+      color: var(--red);
+      text-transform: uppercase;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    .page-head-title {
+      font-family: var(--font-serif);
+      font-size: 1.55rem;
+      font-weight: 900;
+      margin: 0;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+    .page-head-note {
+      font-size: 0.8rem;
+      color: var(--ink-soft);
+      font-weight: 500;
+    }
+
+    /* 共用紙張區塊 */
+    .sheet {
+      background: var(--paper);
+      border: 1.8px solid var(--ink);
+      box-shadow: var(--shadow-paper);
+      border-radius: 2px;
+    }
+    .sheet-bar {
+      padding: 10px 16px;
+      background: var(--paper-alt);
+      border-bottom: 1.5px solid var(--ink);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 900;
+      font-size: 0.92rem;
+    }
+
+    /* 按鈕與表單統一印務風格 */
+    .btn-stamp {
+      border: 1.8px solid var(--ink) !important;
+      border-radius: 2px !important;
+      box-shadow: var(--shadow-hard);
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .btn-stamp:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+    .btn-ink-green { background: var(--green) !important; color: #f6e7c0 !important; }
+    .btn-ink-green:hover { background: var(--green-dark) !important; }
+    .btn-ink-red { background: var(--red) !important; color: #fff8f5 !important; }
+    .btn-ink-red:hover { background: #922c20 !important; }
+    .btn-ink-brass { background: var(--brass) !important; color: var(--ink) !important; }
+    .btn-ink-brass:hover { background: #b17b18 !important; }
+    .btn-ink-paper { background: var(--paper) !important; color: var(--ink) !important; }
+    .btn-ink-paper:hover { background: var(--paper-alt) !important; }
+
+    .form-control, .form-select {
+      border: 1.5px solid var(--line-strong);
+      border-radius: 2px;
+      background-color: #fffdf8;
+      color: var(--ink);
+      font-size: 0.9rem;
+    }
+    .form-control:focus, .form-select:focus {
+      border-color: var(--green);
+      box-shadow: 0 0 0 2px rgba(30, 77, 59, 0.16);
+      background-color: #ffffff;
+    }
+    .form-label {
+      color: var(--ink-soft);
+      font-size: 0.8rem;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+
+    /* ===== 01 總覽：存摺對帳單不對稱排版 ===== */
+    .overview-spread {
+      display: grid;
+      grid-template-columns: 1.38fr 1fr;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+    .passbook-slip {
+      background: var(--paper);
+      border: 1.8px solid var(--ink);
+      box-shadow: var(--shadow-paper);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-top: 6px solid var(--green);
+    }
+    .slip-kicker {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      color: var(--ink-muted);
+      border-bottom: 1px dashed var(--line);
+      padding-bottom: 8px;
+      margin-bottom: 14px;
+    }
+    .networth-figure {
+      font-family: var(--font-mono);
+      font-size: clamp(2rem, 3.8vw, 2.85rem);
+      font-weight: 700;
+      color: var(--green);
+      line-height: 1.1;
+      border-bottom: 3px double var(--ink);
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+    }
+    .slip-breakdown {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .slip-metric {
+      border-left: 3px solid var(--line);
+      padding-left: 12px;
+    }
+    .slip-metric-assets { border-left-color: var(--teal); }
+    .slip-metric-liab { border-left-color: var(--red); }
+    .slip-metric-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+    .slip-metric-val {
+      font-family: var(--font-mono);
+      font-size: 1.32rem;
+      font-weight: 700;
+    }
+    .slip-metric-assets .slip-metric-val { color: var(--teal); }
+    .slip-metric-liab .slip-metric-val { color: var(--red); }
+
+    .rank-panel {
+      background: var(--paper-alt);
+      border: 1.8px solid var(--ink);
+      box-shadow: var(--shadow-paper);
+      padding: 18px 20px;
+      border-top: 6px solid var(--brass);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .rank-title-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 12px;
+    }
+    #rpg-rank-title {
+      font-family: var(--font-serif);
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: var(--ink);
+    }
+    #rpg-next-text {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--ink-soft);
+    }
+    .ledger-meter {
+      height: 18px;
+      border: 1.5px solid var(--ink);
+      background: var(--paper);
+      border-radius: 0;
+      margin-bottom: 14px;
+    }
+    #rpg-progress-bar {
+      background-color: var(--green) !important;
+      color: #f6e7c0;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    #rpg-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    #rpg-badges .badge {
+      background: var(--brass-soft) !important;
+      color: var(--ink) !important;
+      border: 1.2px solid var(--ink) !important;
+      border-radius: 2px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 5px 8px !important;
+    }
+    #rpg-badges .badge.shop-seal {
+      background: var(--red-tint) !important;
+      color: var(--red) !important;
+      border-color: var(--red) !important;
+    }
+
+    /* ===== 表格統一帳簿橫線 ===== */
+    .ledger-table {
+      width: 100%;
+      margin-bottom: 0;
+      font-size: 0.87rem;
+      --bs-table-bg: transparent;
+      --bs-table-hover-bg: rgba(201, 143, 33, 0.08);
+    }
+    .ledger-table thead th {
+      background: var(--paper-alt);
+      color: var(--ink-soft);
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      border-bottom: 2px solid var(--ink);
+      border-top: none;
+      padding: 10px 12px;
+      white-space: nowrap;
+    }
+    .ledger-table tbody td {
+      border-bottom: 1px solid var(--line);
+      padding: 10px 12px;
+      vertical-align: middle;
+    }
+    .ledger-table tbody tr:last-child td { border-bottom: none; }
+    .row-reversed td {
+      text-decoration: line-through;
+      color: var(--ink-muted) !important;
+      background-color: rgba(181, 56, 42, 0.04) !important;
+    }
+
+    /* 覆寫動態注入的徽章色彩 */
+    .ledger-table .badge, .sheet .badge {
+      border-radius: 2px;
+      font-weight: 700;
+      font-size: 0.72rem;
+      letter-spacing: 0.02em;
+    }
+    .ledger-table .badge.bg-success {
+      background: var(--green-tint) !important;
+      color: var(--green-dark) !important;
+      border: 1px solid var(--green);
+    }
+    .ledger-table .badge.bg-info {
+      background: var(--teal-tint) !important;
+      color: var(--teal) !important;
+      border: 1px solid var(--teal);
+    }
+    .ledger-table .badge.bg-secondary {
+      background: var(--paper-alt) !important;
+      color: var(--ink-soft) !important;
+      border: 1px solid var(--line-strong);
+    }
+    .ledger-table .badge.bg-dark {
+      background: #e9e4d8 !important;
+      color: var(--ink-muted) !important;
+      border: 1px solid var(--line);
+    }
+    .ledger-table .badge.bg-light {
+      background: transparent !important;
+      color: var(--ink-soft) !important;
+      border: 1px solid var(--line) !important;
+    }
+    .ledger-table .text-success { color: var(--green) !important; font-family: var(--font-mono); }
+    .ledger-table .text-danger { color: var(--red) !important; font-family: var(--font-mono); }
+    .ledger-table .btn-outline-danger {
+      color: var(--red);
+      border-color: var(--red);
+      border-radius: 2px;
+      font-size: 0.75rem;
+    }
+    .ledger-table .btn-outline-danger:hover {
+      background: var(--red);
+      color: #fff;
+    }
+    .ledger-table .btn-outline-primary {
+      color: var(--green);
+      border-color: var(--green);
+      border-radius: 2px;
+      font-size: 0.75rem;
+    }
+    .ledger-table .btn-outline-primary:hover {
+      background: var(--green);
+      color: #f6e7c0;
+    }
+    .ledger-table .btn-outline-warning {
+      color: var(--ink) !important;
+      border-color: var(--brass);
+      border-radius: 2px;
+      font-size: 0.75rem;
+    }
+    .ledger-table .btn-outline-warning:hover {
+      background: var(--brass-soft);
+    }
+
+    /* ===== 02 F1 帳戶管理 ===== */
+    .register-strip {
+      padding: 16px 18px;
+      margin-bottom: 18px;
+      background: var(--paper-alt);
+      border: 1.8px solid var(--ink);
+      border-left: 6px solid var(--teal);
+      box-shadow: var(--shadow-paper);
+    }
+    #acc-type-filter .btn {
+      border-radius: 2px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 10px;
+    }
+    #acc-type-filter .btn-dark {
+      background: var(--green);
+      border-color: var(--ink);
+      color: #f6e7c0;
+    }
+    #acc-type-filter .btn-outline-dark {
+      border-color: var(--line-strong);
+      color: var(--ink);
+      background: var(--paper);
+    }
+
+    /* ===== 03 F2 複式記帳 ===== */
+    .voucher-sheet {
+      background: var(--paper);
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-paper);
+      position: relative;
+    }
+    .voucher-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1.5px solid var(--ink);
+      background: var(--paper-alt);
+    }
+    .voucher-stub-title {
+      font-family: var(--font-serif);
+      font-weight: 900;
+      font-size: 1.1rem;
+      letter-spacing: 0.14em;
+      color: var(--ink);
+    }
+    .voucher-mode-toggle .btn-warning {
+      background: var(--green) !important;
+      border-color: var(--ink) !important;
+      color: #f6e7c0 !important;
+      border-radius: 2px;
+    }
+    .voucher-mode-toggle .btn-outline-light {
+      background: var(--paper) !important;
+      border-color: var(--ink) !important;
+      color: var(--ink) !important;
+      border-radius: 2px;
+    }
+    .voucher-body { padding: 22px 24px; }
+    .voucher-tear-line {
+      border-bottom: 1.5px dashed var(--line-strong);
+      padding-bottom: 18px;
+      margin-bottom: 18px;
+    }
+    .voucher-preview-box {
+      border: 1.5px solid var(--teal);
+      border-left: 5px solid var(--teal);
+      background: var(--teal-tint);
+      color: var(--ink);
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      border-radius: 0;
+    }
+    .voucher-preview-box .text-success { color: var(--green) !important; }
+    .voucher-preview-box .text-danger { color: var(--red) !important; }
+    .pro-line-row {
+      padding-bottom: 8px;
+      border-bottom: 1px dashed var(--line);
+    }
+    #pro-sum-badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 2px;
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      letter-spacing: 0.04em;
+    }
+    #pro-sum-badge.bg-success {
+      background: var(--green-tint) !important;
+      color: var(--green-dark) !important;
+      border: 2px solid var(--green);
+    }
+    #pro-sum-badge.bg-danger {
+      background: var(--red-tint) !important;
+      color: var(--red) !important;
+      border: 2px solid var(--red);
+      transform: rotate(-2deg);
+    }
+
+    /* ===== 04 F3/F4 查詢與沖銷 ===== */
+    .filter-ribbon {
+      padding: 14px 16px;
+      background: var(--paper-alt);
+      border-bottom: 1.8px solid var(--ink);
+    }
+    .ledger-count-pill {
+      font-family: var(--font-mono);
+      background: var(--ink) !important;
+      color: #f6e7c0 !important;
+      padding: 4px 10px;
+      font-size: 0.72rem;
+    }
+
+    /* ===== 05 統計報表 ===== */
+    .report-grid {
+      display: grid;
+      grid-template-columns: 0.92fr 1.28fr;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    #report-month-total {
+      font-family: var(--font-mono);
+      color: var(--red) !important;
+      border-top: 1px dashed var(--line);
+      padding-top: 10px;
+    }
+    .summary-table thead th { border-bottom: 2px solid var(--ink); }
+    .summary-table tbody tr:last-child td { border-bottom: 3px double var(--ink); }
+
+    /* ===== 06 大富翁樂園 + 金幣百貨商店 ===== */
+    .isolation-note {
+      border: 1.5px dashed var(--brass);
+      background: var(--brass-soft);
+      color: var(--ink);
+      padding: 10px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .buff-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .buff-chip {
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 3px 9px;
+      border: 1.5px solid var(--ink);
+      background: var(--brass-soft);
+      color: var(--ink);
+      font-family: var(--font-mono);
+    }
+    .arcade-top {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, minmax(76px, 1fr));
+      gap: 7px;
+      padding: 10px;
+      background: #d9d1be;
+      border: 2px solid var(--ink);
+      box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px var(--ink);
+      margin-bottom: 12px;
+    }
+    .board-grid::before {
+      content: "財富環道\A大富翁";
+      white-space: pre;
+      grid-column: 2;
+      grid-row: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      background: var(--green);
+      color: #f4e6c1;
+      border: 1.8px solid var(--ink);
+      outline: 1px solid rgba(244, 230, 193, 0.35);
+      outline-offset: -5px;
+      font-family: var(--font-serif);
+      font-weight: 900;
+      font-size: 0.9rem;
+      letter-spacing: 0.14em;
+      line-height: 1.45;
+    }
+    .board-cell {
+      border: 1.6px solid var(--ink);
+      border-radius: 1px;
+      padding: 8px 4px;
+      text-align: center;
+      font-size: 0.78rem;
+      font-weight: 800;
+      background: var(--paper);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      line-height: 1.25;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .board-cell:nth-child(1) { grid-column: 1; grid-row: 1; border-top: 6px solid var(--green); }
+    .board-cell:nth-child(2) { grid-column: 2; grid-row: 1; border-top: 6px solid var(--teal); }
+    .board-cell:nth-child(3) { grid-column: 3; grid-row: 1; border-top: 6px solid var(--red); }
+    .board-cell:nth-child(4) { grid-column: 3; grid-row: 2; border-top: 6px solid var(--brass); }
+    .board-cell:nth-child(5) { grid-column: 3; grid-row: 3; border-top: 6px solid #7d4e2d; }
+    .board-cell:nth-child(6) { grid-column: 2; grid-row: 3; border-top: 6px solid var(--red); }
+    .board-cell:nth-child(7) { grid-column: 1; grid-row: 3; border-top: 6px solid var(--green); }
+    .board-cell:nth-child(8) { grid-column: 1; grid-row: 2; border-top: 6px solid #4a4063; }
+    .board-cell.active-cell {
+      background: var(--brass-soft);
+      box-shadow: inset 0 0 0 2.5px var(--red);
+      transform: scale(1.02);
+    }
+    .player-token {
+      position: absolute;
+      top: 4px;
+      right: 5px;
+      font-size: 1.05rem;
+    }
+    .board-cell small { font-family: var(--font-mono); }
+    .board-cell small.text-success { color: var(--green) !important; }
+    .board-cell small.text-danger { color: var(--red) !important; }
+    #monopoly-log {
+      background: var(--ink);
+      color: #f4e6c1;
+      padding: 10px 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      border: 1.5px solid var(--ink);
+    }
+
+    #catch-canvas {
+      width: 100%;
+      max-width: 460px;
+      height: 250px;
+      background: radial-gradient(circle at 50% 25%, #234739 0%, #10201a 100%);
+      border: 3px solid var(--ink);
+      outline: 2px solid var(--brass);
+      outline-offset: -6px;
+      border-radius: 2px;
+      display: block;
+      margin: 0 auto;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+
+    /* 3D 機會命運印刷卡牌 */
+    .flip-card {
+      perspective: 900px;
+      height: 158px;
+      cursor: pointer;
+    }
+    .flip-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-style: preserve-3d;
+    }
+    .flip-card.flipped .flip-inner { transform: rotateY(180deg); }
+    .flip-front, .flip-back {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      border-radius: 3px;
+      border: 2px solid var(--ink);
+      outline: 1px solid rgba(29, 36, 31, 0.35);
+      outline-offset: -7px;
+      box-shadow: var(--shadow-hard);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      text-align: center;
+      font-weight: 800;
+    }
+    .flip-front {
+      background: repeating-linear-gradient(
+        -45deg,
+        #f1deaf,
+        #f1deaf 8px,
+        #ebd297 8px,
+        #ebd297 16px
+      );
+      color: var(--ink);
+      font-family: var(--font-serif);
+    }
+    .flip-front small {
+      font-family: var(--font-mono);
+      margin-top: 6px;
+      letter-spacing: 0.1em;
+      color: var(--ink-soft);
+    }
+    .flip-back {
+      background: var(--paper);
+      color: var(--green-dark);
+      transform: rotateY(180deg);
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    /* ===== 金幣百貨商店卡片 ===== */
+    .shop-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 12px;
+    }
+    .shop-item {
+      border: 1.6px solid var(--ink);
+      background: var(--paper);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      position: relative;
+      box-shadow: 3px 3px 0 rgba(29, 36, 31, 0.12);
+    }
+    .shop-item.equipped {
+      background: var(--green-tint);
+      border-color: var(--green);
+      box-shadow: inset 0 0 0 1.5px var(--green);
+    }
+    .shop-cat-tag {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.12em;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+    }
+    .shop-item-title {
+      font-family: var(--font-serif);
+      font-size: 1.02rem;
+      font-weight: 900;
+      margin: 2px 0 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .shop-swatch {
+      width: 14px;
+      height: 14px;
+      border: 1.5px solid var(--ink);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .shop-item-desc {
+      font-size: 0.78rem;
+      color: var(--ink-soft);
+      line-height: 1.45;
+    }
+    .shop-item-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--line);
+    }
+    .shop-price {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--brass);
+    }
+    .shop-filter-bar .btn {
+      border-radius: 2px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 10px;
+    }
+    .shop-filter-bar .btn-dark {
+      background: var(--green);
+      border-color: var(--ink);
+      color: #f6e7c0;
+    }
+    .shop-filter-bar .btn-outline-dark {
+      border-color: var(--line-strong);
+      color: var(--ink);
+      background: var(--paper);
+    }
+
+    /* ===== Modal 通知樣式 ===== */
+    .modal-content {
+      background: var(--paper);
+      border: 2px solid var(--ink) !important;
+      border-radius: 2px;
+      box-shadow: 7px 7px 0 rgba(29, 36, 31, 0.32);
+    }
+    .modal-header {
+      border-bottom: 1.8px solid var(--ink);
+      border-radius: 0;
+      font-family: var(--font-serif);
+    }
+    .modal-header.bg-warning { background: var(--brass-soft) !important; color: var(--ink); }
+    .modal-header.bg-danger { background: var(--red) !important; color: #fff8f5; }
+    .modal-header.bg-dark { background: var(--green) !important; color: #f6e7c0 !important; }
+    .modal-footer { border-top: 1px dashed var(--line); }
+
+    /* ===== 響應式斷點 ===== */
+    @media (max-width: 900px) {
+      .workbench { grid-template-columns: 1fr; }
+      .rail {
+        border-right: none;
+        border-bottom: 2px solid var(--ink);
+        padding: 14px 14px 0;
+      }
+      .rail-brand {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 0 2px 10px;
+      }
+      .rail-user-box { padding: 8px 2px; border-bottom: none; }
+      .rail-vault { margin: 6px 0 10px; }
+      .rail-nav {
+        flex-direction: row;
+        overflow-x: auto;
+        padding: 0 0 0 2px;
+        gap: 6px;
+        scrollbar-width: thin;
+      }
+      .rail-nav .nav-item { width: auto; flex: 0 0 auto; }
+      .rail-nav .nav-link {
+        border: 1px solid rgba(244, 230, 193, 0.25);
+        border-bottom: none;
+        border-radius: 3px 3px 0 0;
+        padding: 8px 12px;
+        white-space: nowrap;
+      }
+      .rail-nav .nav-link.active {
+        margin-right: 0;
+        margin-bottom: -2px;
+        border-right: 1px solid var(--ink);
+        border-bottom: 2px solid var(--desk);
+        box-shadow: none;
+        padding-left: 12px;
+      }
+      .rail-footer { flex-direction: row; padding: 10px 0 12px; margin-top: 8px; }
+      .canvas-area { padding: 18px 14px 28px; }
+      .overview-spread, .report-grid, .arcade-top { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 720px) {
+      .auth-book { grid-template-columns: 1fr; }
+      .auth-spine { border-right: none; border-bottom: 2px solid var(--ink); padding: 24px 20px; }
+      .auth-paper { padding: 24px 20px; }
+      .slip-breakdown { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body data-theme="classic">
+
+  <!-- 5秒大富翁開場動畫（純 CSS GPU 金幣雨 + 雙保底防卡死，無跳過按鈕） -->
+  <div id="intro-overlay">
+    <div class="intro-rain" aria-hidden="true">
+      <span class="rain-piece rain-bill" style="left:2.0%;--dur:2.14s;--delay:-0.59s;--sc:0.82;">$</span>
+      <span class="rain-piece rain-coin" style="left:4.59%;--dur:3.25s;--delay:-2.9s;--sc:0.76;">$</span>
+      <span class="rain-piece rain-coin" style="left:7.22%;--dur:2.15s;--delay:-0.47s;--sc:0.95;">$</span>
+      <span class="rain-piece rain-coin" style="left:9.73%;--dur:2.44s;--delay:-1.59s;--sc:0.97;">$</span>
+      <span class="rain-piece rain-coin" style="left:13.16%;--dur:3.1s;--delay:-2.51s;--sc:0.72;">$</span>
+      <span class="rain-piece rain-gem" style="left:17.2%;--dur:3.29s;--delay:-1.12s;--sc:0.79;">◆</span>
+      <span class="rain-piece rain-coin" style="left:20.56%;--dur:2.67s;--delay:-0.25s;--sc:0.76;">$</span>
+      <span class="rain-piece rain-coin" style="left:23.51%;--dur:3.13s;--delay:-2.53s;--sc:1.06;">$</span>
+      <span class="rain-piece rain-coin" style="left:26.15%;--dur:3.75s;--delay:-1.42s;--sc:0.97;">$</span>
+      <span class="rain-piece rain-coin" style="left:29.73%;--dur:3.15s;--delay:-2.71s;--sc:0.99;">$</span>
+      <span class="rain-piece rain-bill" style="left:32.66%;--dur:2.18s;--delay:-0.5s;--sc:0.85;">$</span>
+      <span class="rain-piece rain-coin" style="left:34.81%;--dur:2.5s;--delay:-0.25s;--sc:0.85;">$</span>
+      <span class="rain-piece rain-coin" style="left:38.81%;--dur:2.72s;--delay:-1.01s;--sc:0.82;">$</span>
+      <span class="rain-piece rain-coin" style="left:41.35%;--dur:3.69s;--delay:-2.39s;--sc:1.0;">$</span>
+      <span class="rain-piece rain-coin" style="left:44.33%;--dur:3.34s;--delay:-0.55s;--sc:0.89;">$</span>
+      <span class="rain-piece rain-gem" style="left:48.73%;--dur:3.19s;--delay:-1.78s;--sc:1.03;">◆</span>
+      <span class="rain-piece rain-coin" style="left:51.63%;--dur:3.42s;--delay:-0.78s;--sc:0.73;">$</span>
+      <span class="rain-piece rain-coin" style="left:53.93%;--dur:2.56s;--delay:-0.54s;--sc:1.15;">$</span>
+      <span class="rain-piece rain-coin" style="left:57.93%;--dur:2.63s;--delay:-1.72s;--sc:0.9;">$</span>
+      <span class="rain-piece rain-coin" style="left:61.12%;--dur:2.88s;--delay:-0.76s;--sc:0.83;">$</span>
+      <span class="rain-piece rain-bill" style="left:63.69%;--dur:2.55s;--delay:-1.49s;--sc:1.13;">$</span>
+      <span class="rain-piece rain-coin" style="left:66.56%;--dur:2.47s;--delay:-2.46s;--sc:0.95;">$</span>
+      <span class="rain-piece rain-coin" style="left:69.2%;--dur:2.18s;--delay:-0.24s;--sc:1.01;">$</span>
+      <span class="rain-piece rain-coin" style="left:73.43%;--dur:2.82s;--delay:-0.18s;--sc:0.9;">$</span>
+      <span class="rain-piece rain-coin" style="left:76.87%;--dur:3.0s;--delay:-2.91s;--sc:1.12;">$</span>
+      <span class="rain-piece rain-gem" style="left:78.46%;--dur:3.33s;--delay:-2.27s;--sc:0.97;">◆</span>
+      <span class="rain-piece rain-coin" style="left:81.98%;--dur:3.19s;--delay:-0.36s;--sc:0.92;">$</span>
+      <span class="rain-piece rain-coin" style="left:85.4%;--dur:3.72s;--delay:-3.26s;--sc:0.84;">$</span>
+      <span class="rain-piece rain-coin" style="left:88.59%;--dur:2.4s;--delay:-2.19s;--sc:1.12;">$</span>
+      <span class="rain-piece rain-coin" style="left:91.4%;--dur:3.19s;--delay:-1.94s;--sc:0.79;">$</span>
+      <span class="rain-piece rain-bill" style="left:95.25%;--dur:3.02s;--delay:-2.35s;--sc:0.96;">$</span>
+      <span class="rain-piece rain-coin" style="left:97.0%;--dur:2.65s;--delay:-0.05s;--sc:1.15;">$</span>
+    </div>
+    <div class="intro-frame">
+      <div class="intro-kicker">Double-Entry Tabletop Vault</div>
+      <div class="intro-dice" id="intro-dice">🎲</div>
+      <div class="intro-title" id="intro-title">大富翁 · 複式記帳帝國</div>
+      <div class="intro-sub" id="intro-sub">Personal Asset &amp; Immutable Ledger System</div>
+      <div class="intro-progress-wrap">
+        <div class="intro-progress-bar" id="intro-progress-bar"></div>
+      </div>
+      <div class="intro-status" id="intro-status">正在擲出財富骰子... 5s</div>
+    </div>
+  </div>
+
+  <!-- 獨立即時啟動腳本：僅負責 5 秒倒數文字與結束淡出，金幣雨由純 CSS GPU 全程驅動 -->
+  <script>
+    (function bootIntroImmediately() {
+      var overlay = document.getElementById("intro-overlay");
+      var statusEl = document.getElementById("intro-status");
+      if (!overlay) return;
+
+      var DURATION = 5000;
+      var startWall = Date.now();
+      var finished = false;
+      var statusTimer = null;
+
+      function finishIntro() {
+        if (finished) return;
+        finished = true;
+        if (statusTimer) clearInterval(statusTimer);
+        try {
+          if (typeof confetti === "function") {
+            confetti({
+              particleCount: 65,
+              spread: 78,
+              origin: { y: 0.6 },
+              colors: ["#c98f21", "#1e4d3b", "#f4e6c1", "#b5382a"]
+            });
+          }
+        } catch (e) {}
+        overlay.classList.add("fade-out");
+        setTimeout(function () {
+          overlay.style.display = "none";
+        }, 480);
+      }
+
+      setTimeout(finishIntro, DURATION);
+      setTimeout(finishIntro, 5350);
+
+      function updateStatusText() {
+        if (finished || !statusEl) return;
+        var elapsed = Date.now() - startWall;
+        var secLeft = Math.max(1, Math.ceil((DURATION - elapsed) / 1000));
+        if (elapsed < 1500) {
+          statusEl.textContent = "正在擲出財富骰子... " + secLeft + "s";
+        } else if (elapsed < 3300) {
+          statusEl.textContent = "正在點算複式帳本金幣... " + secLeft + "s";
+        } else {
+          statusEl.textContent = "正在開啟金庫大門... " + secLeft + "s";
+        }
+        if (elapsed >= DURATION) finishIntro();
+      }
+      updateStatusText();
+      statusTimer = setInterval(updateStatusText, 120);
+    })();
+  </script>
+
+  <!-- 全畫面載入遮罩 -->
+  <div id="loading-mask">
+    <div class="loading-box">
+      <div class="spinner-border mb-2" style="width:2.4rem;height:2.4rem;color:var(--green);" role="status"></div>
+      <div class="fw-bold" id="loading-text">雲端試算表同步中，請稍候...</div>
+    </div>
+  </div>
+
+  <!-- 登入 / 註冊畫面（雙開存摺封面） -->
+  <div id="auth-view">
+    <div class="auth-book">
+      <div class="auth-spine">
+        <div>
+          <div class="brand-seal">帳</div>
+          <h1 class="auth-brand-title">大富翁<br />複式記帳帝國</h1>
+          <div class="auth-brand-en">Asset Passbook &amp; Ledger</div>
+        </div>
+        <div class="auth-motto">
+          每一筆交易嚴格遵守借貸平衡。<br />
+          禁止刪除歷史傳票，錯帳一律沖銷還原。<br />
+          娛樂金幣與真實帳本彼此獨立隔離。
+        </div>
+      </div>
+      <div class="auth-paper">
+        <div class="auth-slip-label">ACCOUNT ACCESS SLIP</div>
+        <ul class="nav nav-tabs">
+          <li class="nav-item">
+            <button class="nav-link active" id="tab-login-btn" onclick="switchAuthTab('login')">會員登入</button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" id="tab-reg-btn" onclick="switchAuthTab('register')">註冊新帳號</button>
+          </li>
+        </ul>
+
+        <form id="auth-form" onsubmit="handleAuthSubmit(event)">
+          <div class="mb-4">
+            <label class="form-label fw-bold">使用者帳號 / USERNAME</label>
+            <input type="text" id="auth-username" class="form-control" required placeholder="請輸入帳號" />
+          </div>
+          <div class="mb-4">
+            <label class="form-label fw-bold">通行密碼 / PASSWORD</label>
+            <input type="password" id="auth-password" class="form-control" required placeholder="請輸入密碼" />
+          </div>
+          <div id="auth-msg" class="alert d-none py-2 small fw-bold rounded-0"></div>
+          <button type="submit" id="auth-submit-btn" class="btn btn-ink-green btn-stamp w-100 py-2">
+            進入我的財富帝國
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主系統畫面（非對稱書脊工作台） -->
+  <div id="app-view" class="d-none">
+    <div class="workbench">
+      <!-- 左側帳冊書脊側欄 -->
+      <aside class="rail">
+        <div class="rail-brand">
+          <div class="rail-brand-title">大富翁 · 記帳帝國</div>
+          <span class="rail-brand-sub">Double-Entry Ledger</span>
+        </div>
+
+        <div class="rail-user-box" id="top-user-info">玩家載入中...</div>
+
+        <div class="rail-vault" onclick="jumpToCoinShop()" title="點擊前往金幣百貨商店消費">
+          <div class="rail-vault-top">
+            <span class="rail-vault-label">🪙 遊戲金幣</span>
+            <span class="rail-vault-num" id="game-coins-display">500</span>
+          </div>
+          <div class="rail-vault-cta">點擊前往金幣商店兌換 →</div>
+        </div>
+
+        <ul class="rail-nav" id="main-tabs">
+          <li class="nav-item"><button class="nav-link active" onclick="showSection('overview', this)"><span class="nav-idx">01</span>總覽與等級</button></li>
+          <li class="nav-item"><button class="nav-link" onclick="showSection('accounts', this)"><span class="nav-idx">02</span>帳戶地契管理</button></li>
+          <li class="nav-item"><button class="nav-link" onclick="showSection('entry', this)"><span class="nav-idx">03</span>複式傳票登錄</button></li>
+          <li class="nav-item"><button class="nav-link" onclick="showSection('ledger', this)"><span class="nav-idx">04</span>明細與沖銷</button></li>
+          <li class="nav-item"><button class="nav-link" onclick="showSection('reports', this)"><span class="nav-idx">05</span>財務統計報表</button></li>
+          <li class="nav-item"><button class="nav-link" onclick="showSection('games', this)"><span class="nav-idx">06</span>樂園與金幣商店</button></li>
+        </ul>
+
+        <div class="rail-footer">
+          <button class="rail-btn" onclick="refreshAllData()">重新同步帳本</button>
+          <button class="rail-btn rail-btn-logout" onclick="logout()">登出系統</button>
+        </div>
+      </aside>
+
+      <!-- 右側攤開紙本帳頁 -->
+      <main class="canvas-area">
+
+        <!-- 01 總覽與 RPG 等級 -->
+        <section id="sec-overview" class="app-section">
+          <div class="page-head">
+            <div>
+              <div class="page-head-kicker">Section 01 / Passbook Summary</div>
+              <h2 class="page-head-title">資產存摺總覽</h2>
+            </div>
+            <div class="page-head-note">即時彙總 Google 試算表分錄餘額</div>
+          </div>
+
+          <div class="overview-spread">
+            <div class="passbook-slip">
+              <div>
+                <div class="slip-kicker">
+                  <span>NET WORTH STATEMENT</span>
+                  <span>NTD / TWD</span>
+                </div>
+                <div class="small fw-bold" style="color:var(--ink-soft);margin-bottom:4px;">個人淨值（資產 − 負債）</div>
+                <div class="networth-figure" id="kpi-networth">$0</div>
+              </div>
+              <div class="slip-breakdown">
+                <div class="slip-metric slip-metric-assets">
+                  <div class="slip-metric-label">總資產 / TOTAL ASSETS</div>
+                  <div class="slip-metric-val" id="kpi-assets">$0</div>
+                </div>
+                <div class="slip-metric slip-metric-liab">
+                  <div class="slip-metric-label">總負債 / TOTAL LIABILITIES</div>
+                  <div class="slip-metric-val" id="kpi-liabilities">$0</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="rank-panel">
+              <div>
+                <div class="slip-kicker">
+                  <span>PLAYER RANK</span>
+                  <span>RPG SEAL</span>
+                </div>
+                <div class="rank-title-row">
+                  <span id="rpg-rank-title">Lv.1 見習小資族</span>
+                  <span id="rpg-next-text">距離下一階級還差 $0</span>
+                </div>
+                <div class="progress ledger-meter">
+                  <div id="rpg-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated fw-bold" style="width: 25%">25%</div>
+                </div>
+              </div>
+              <div>
+                <div class="small fw-bold mb-2" style="color:var(--ink-muted);letter-spacing:0.06em;">已解鎖印章（含商店尊榮章）</div>
+                <div id="rpg-badges"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet">
+            <div class="sheet-bar">
+              <span>最近 5 筆交易傳票</span>
+              <button class="btn btn-sm btn-ink-paper btn-stamp" onclick="showSection('ledger', document.querySelectorAll('#main-tabs .nav-link')[3])">檢視完整明細 →</button>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-hover ledger-table align-middle">
+                <thead>
+                  <tr><th>傳票編號</th><th>入帳日期</th><th>摘要說明</th><th>帳務狀態</th></tr>
+                </thead>
+                <tbody id="recent-entries-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 02 F1 帳戶管理 -->
+        <section id="sec-accounts" class="app-section d-none">
+          <div class="page-head">
+            <div>
+              <div class="page-head-kicker">Section 02 / F1 Account Deeds</div>
+              <h2 class="page-head-title">帳戶地契管理</h2>
+            </div>
+            <div class="page-head-note">已有歷史分錄之帳戶啟用外鍵保護，僅可停用不可刪除</div>
+          </div>
+
+          <div class="register-strip">
+            <div class="small fw-bold mb-2" style="color:var(--teal);letter-spacing:0.08em;">登記新地契帳戶</div>
+            <form onsubmit="handleAddAccount(event)" class="row g-2 align-items-end">
+              <div class="col-md-4">
+                <label class="form-label fw-bold">會計類別</label>
+                <select id="new-acc-type" class="form-select" required></select>
+              </div>
+              <div class="col-md-5">
+                <label class="form-label fw-bold">帳戶名稱</label>
+                <input type="text" id="new-acc-name" class="form-control" placeholder="例：台新Richart活存" required />
+              </div>
+              <div class="col-md-3">
+                <button type="submit" class="btn btn-ink-green btn-stamp w-100">建立新帳戶</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="sheet">
+            <div class="sheet-bar">
+              <span>已登記帳戶清冊</span>
+              <div class="btn-group btn-group-sm" id="acc-type-filter">
+                <button class="btn btn-dark" onclick="filterAccounts('ALL', this)">全部</button>
+                <button class="btn btn-outline-dark" onclick="filterAccounts('資產', this)">資產</button>
+                <button class="btn btn-outline-dark" onclick="filterAccounts('負債', this)">負債</button>
+                <button class="btn btn-outline-dark" onclick="filterAccounts('權益', this)">權益</button>
+                <button class="btn btn-outline-dark" onclick="filterAccounts('收入', this)">收入</button>
+                <button class="btn btn-outline-dark" onclick="filterAccounts('支出', this)">支出</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-hover ledger-table align-middle">
+                <thead>
+                  <tr><th>ID</th><th>會計類別</th><th>帳戶名稱</th><th>啟用狀態</th><th class="text-end">管理操作</th></tr>
+                </thead>
+                <tbody id="accounts-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 03 F2 複式記帳 -->
+        <section id="sec-entry" class="app-section d-none">
+          <div class="page-head">
+            <div>
+              <div class="page-head-kicker">Section 03 / F2 Double-Entry Voucher</div>
+              <h2 class="page-head-title">複式傳票登錄</h2>
+            </div>
+            <div class="page-head-note">前後端雙重檢查：每張傳票借貸加總須等於 0.00</div>
+          </div>
+
+          <div class="voucher-sheet">
+            <div class="voucher-header">
+              <div class="voucher-stub-title">記帳傳票 / JOURNAL VOUCHER</div>
+              <div class="btn-group btn-group-sm voucher-mode-toggle">
+                <button class="btn btn-warning fw-bold" id="mode-quick-btn" onclick="switchEntryMode('quick')">快速記帳</button>
+                <button class="btn btn-outline-light fw-bold" id="mode-pro-btn" onclick="switchEntryMode('pro')">專業動態多分錄</button>
+              </div>
+            </div>
+
+            <div class="voucher-body">
+              <div class="row g-3 voucher-tear-line">
+                <div class="col-md-4">
+                  <label class="form-label fw-bold">傳票日期 / DATE</label>
+                  <input type="date" id="entry-date" class="form-control mono-num" required />
+                </div>
+                <div class="col-md-8">
+                  <label class="form-label fw-bold">交易摘要 / MEMO</label>
+                  <input type="text" id="entry-desc" class="form-control" placeholder="例：學校餐廳買午餐" required />
+                </div>
+              </div>
+
+              <!-- 快速記帳模式 -->
+              <div id="entry-quick-panel">
+                <div class="row g-3 mb-3">
+                  <div class="col-md-3">
+                    <label class="form-label fw-bold">交易類型</label>
+                    <select id="quick-kind" class="form-select" onchange="populateQuickSelects()">
+                      <option value="expense">記支出</option>
+                      <option value="income">記收入</option>
+                      <option value="transfer">帳戶轉帳 / 繳卡費</option>
+                    </select>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label fw-bold">金額（請填正數）</label>
+                    <input type="number" id="quick-amount" class="form-control mono-num" min="1" step="1" placeholder="120" oninput="updateQuickPreview()" />
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label fw-bold" id="quick-from-label">付款帳戶（貸方 -）</label>
+                    <select id="quick-from" class="form-select" onchange="updateQuickPreview()"></select>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label fw-bold" id="quick-to-label">支出科目（借方 +）</label>
+                    <select id="quick-to" class="form-select" onchange="updateQuickPreview()"></select>
+                  </div>
+                </div>
+                <div class="voucher-preview-box fw-bold mb-3" id="quick-preview">
+                  請輸入金額以即時預覽自動轉換的複式分錄...
+                </div>
+                <button class="btn btn-ink-green btn-stamp px-4 py-2" onclick="submitQuickEntry()">確認入帳（贈 +100 遊戲金幣）</button>
+              </div>
+
+              <!-- 專業動態多分錄模式 -->
+              <div id="entry-pro-panel" class="d-none">
+                <div id="pro-lines-container" class="mb-3"></div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 pt-2" style="border-top: 2px solid var(--ink);">
+                  <button class="btn btn-ink-paper btn-stamp btn-sm px-3" onclick="addProLine()">＋ 新增分錄列</button>
+                  <div class="fw-bold d-flex align-items-center gap-2">
+                    <span class="small" style="color:var(--ink-soft);">借貸加總檢核</span>
+                    <span id="pro-sum-badge" class="badge bg-success">0.00 ✓ 平衡</span>
+                  </div>
+                </div>
+                <button class="btn btn-ink-green btn-stamp px-4 py-2" onclick="submitProEntry()">送出專業分錄（贈 +100 遊戲金幣）</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 04 F3/F4 明細查詢與一鍵沖銷 -->
+        <section id="sec-ledger" class="app-section d-none">
+          <div class="page-head">
+            <div>
+              <div class="page-head-kicker">Section 04 / F3 &amp; F4 Immutable Ledger</div>
+              <h2 class="page-head-title">交易明細與一鍵沖銷</h2>
+            </div>
+            <div class="page-head-note">保留所有歷史傳票，以正負相反分錄抵銷錯帳</div>
+          </div>
+
+          <div class="sheet">
+            <div class="filter-ribbon">
+              <div class="row g-2 align-items-end">
+                <div class="col-md-2">
+                  <label class="form-label fw-bold">開始日期</label>
+                  <input type="date" id="f-start" class="form-control form-control-sm mono-num" />
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label fw-bold">結束日期</label>
+                  <input type="date" id="f-end" class="form-control form-control-sm mono-num" />
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label fw-bold">指定帳戶</label>
+                  <select id="f-account" class="form-select form-select-sm"></select>
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label fw-bold">摘要關鍵字</label>
+                  <input type="text" id="f-keyword" class="form-control form-control-sm" placeholder="例：午餐" />
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label fw-bold">排序規則</label>
+                  <select id="f-sort" class="form-select form-select-sm" onchange="renderLedgerTable()">
+                    <option value="date_desc">日期：新到舊</option>
+                    <option value="date_asc">日期：舊到新</option>
+                    <option value="amt_desc">金額：高到低</option>
+                    <option value="amt_asc">金額：低到高</option>
+                  </select>
+                </div>
+                <div class="col-md-2 d-flex gap-1">
+                  <button class="btn btn-ink-green btn-stamp btn-sm flex-fill" onclick="renderLedgerTable()">查詢</button>
+                  <button class="btn btn-ink-paper btn-stamp btn-sm" onclick="clearLedgerFilters()">清除</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="sheet-bar">
+              <span>跨表關聯分錄明細</span>
+              <span class="badge ledger-count-pill" id="ledger-count-badge">0 筆</span>
+            </div>
+
+            <div class="table-responsive">
+              <table class="table table-hover ledger-table align-middle small">
+                <thead>
+                  <tr>
+                    <th>傳票</th><th>日期</th><th>摘要</th><th>類別</th><th>帳戶</th><th class="text-end">金額</th><th>狀態</th><th class="text-end">沖銷</th>
+                  </tr>
+                </thead>
+                <tbody id="ledger-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 05 F5 統計報表 -->
+        <section id="sec-reports" class="app-section d-none">
+          <div class="page-head">
+            <div>
+              <div class="page-head-kicker">Section 05 / F5 Financial Statement</div>
+              <h2 class="page-head-title">財務統計報表</h2>
+            </div>
+            <div class="page-head-note">切換月份即時重算支出結構與帳戶餘額</div>
+          </div>
+
+          <div class="report-grid">
+            <div class="sheet">
+              <div class="sheet-bar">
+                <span>月度支出分類佔比</span>
+                <input type="month" id="report-month" class="form-control form-control-sm mono-num w-auto" onchange="renderReports()" />
+              </div>
+              <div class="p-3 text-center">
+                <canvas id="expense-pie-chart" style="max-height: 280px;"></canvas>
+                <div class="mt-3 fw-bold" id="report-month-total">本月總支出：$0</div>
+              </div>
+            </div>
+
+            <div class="sheet">
+              <div class="sheet-bar"><span>資產與負債帳戶即時餘額</span></div>
+              <div class="p-3">
+                <canvas id="balance-bar-chart" style="max-height: 300px;"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet">
+            <div class="sheet-bar"><span>帳戶餘額彙總表</span></div>
+            <div class="table-responsive">
+              <table class="table ledger-table summary-table align-middle">
+                <thead><tr><th>會計類別</th><th>帳戶名稱</th><th class="text-end">即時餘額 (NTD)</th></tr></thead>
+                <tbody id="report-summary-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 06 大富翁樂園 + 金幣百貨商店（與真實帳本完全隔離） -->
+        <section id="sec-games" class="app-section d-none">
+          <div class="page-head">
+            <div>
+              <div class="page-head-kicker">Section 06 / Independent Tabletop Arcade &amp; Vault Shop</div>
+              <h2 class="page-head-title">大富翁樂園與金幣商店</h2>
+            </div>
+            <div class="page-head-note">賺取金幣 → 兌換全站存摺書皮、角色造型、尊榮印章與遊戲道具</div>
+          </div>
+
+          <div class="isolation-note">
+            <span>資料隔離說明：本區小遊戲與金幣商店僅使用獨立「虛擬遊戲金幣」，絕不更動 Google 試算表中的真實帳務紀錄。</span>
+            <button class="btn btn-ink-green btn-stamp btn-sm" onclick="document.getElementById('coin-shop-section').scrollIntoView({behavior:'smooth'})">↓ 直接前往金幣商店</button>
+          </div>
+
+          <!-- 生效中道具提示條 -->
+          <div class="buff-strip" id="active-buffs-bar"></div>
+
+          <div class="arcade-top">
+            <!-- 遊戲 1: 擲骰環島棋盤 -->
+            <div class="sheet">
+              <div class="sheet-bar">
+                <span>遊戲一 · 擲骰環島棋盤</span>
+                <button class="btn btn-ink-red btn-stamp btn-sm" onclick="rollMonopolyDice()">🎲 擲骰前進</button>
+              </div>
+              <div class="p-3">
+                <div class="board-grid" id="monopoly-board"></div>
+                <div id="monopoly-log">點擊「擲骰前進」開始你的財富環道冒險。</div>
+              </div>
+            </div>
+
+            <!-- 遊戲 2: 30 秒慢速接金幣 -->
+            <div class="sheet">
+              <div class="sheet-bar">
+                <span>遊戲二 · 30 秒悠閒接金幣</span>
+                <button class="btn btn-ink-brass btn-stamp btn-sm" id="catch-start-btn" onclick="startCoinCatch()">開始 30 秒挑戰</button>
+              </div>
+              <div class="p-3 text-center">
+                <div class="d-flex justify-content-between fw-bold mb-2 px-1 mono-num" style="font-size:0.86rem;">
+                  <span>剩餘時間：<span id="catch-time" style="color:var(--red);">30</span>s</span>
+                  <span>本局得分：<span id="catch-score" style="color:var(--green);">0</span></span>
+                </div>
+                <canvas id="catch-canvas" width="460" height="250"></canvas>
+                <div class="small mt-2" style="color:var(--ink-soft);">滑鼠、手指或鍵盤左右鍵操控 <span id="catch-avatar-hint">🐷</span> 接住金幣(+50)，避開炸彈(-80)。已鎖定穩速節奏。</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 遊戲 3: 3D 機會與命運翻牌 -->
+          <div class="sheet mb-4">
+            <div class="sheet-bar">
+              <span>遊戲三 · 機會與命運翻牌（依真實淨值加碼）</span>
+              <button class="btn btn-ink-paper btn-stamp btn-sm" onclick="resetFlipCards()">重新洗牌</button>
+            </div>
+            <div class="p-3">
+              <div class="row g-3" id="flip-cards-row"></div>
+            </div>
+          </div>
+
+          <!-- 🏦 金幣百貨商店（花費金幣專區） -->
+          <div class="sheet" id="coin-shop-section">
+            <div class="sheet-bar">
+              <span>🏦 金幣百貨商店（持有：<span class="mono-num" id="shop-coins-balance" style="color:var(--red);">500</span> 🪙）</span>
+              <div class="btn-group btn-group-sm shop-filter-bar" id="shop-cat-filter">
+                <button class="btn btn-dark" onclick="filterShop('ALL', this)">全部商品</button>
+                <button class="btn btn-outline-dark" onclick="filterShop('theme', this)">存摺書皮</button>
+                <button class="btn btn-outline-dark" onclick="filterShop('avatar', this)">角色造型</button>
+                <button class="btn btn-outline-dark" onclick="filterShop('seal', this)">尊榮印章</button>
+                <button class="btn btn-outline-dark" onclick="filterShop('boost', this)">增益與特效</button>
+              </div>
+            </div>
+            <div class="p-3">
+              <div class="shop-grid" id="coin-shop-grid"></div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- 編輯帳戶 Modal -->
+  <div class="modal fade" id="editAccountModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header bg-warning">
+          <h5 class="modal-title fw-bold">編輯帳戶名稱</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" onclick="hideModalById('editAccountModal')"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="edit-acc-id" />
+          <label class="form-label fw-bold">新帳戶名稱</label>
+          <input type="text" id="edit-acc-name" class="form-control" />
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-ink-paper btn-stamp" data-bs-dismiss="modal" onclick="hideModalById('editAccountModal')">取消</button>
+          <button class="btn btn-ink-green btn-stamp" onclick="confirmEditAccount()">儲存變更</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 一鍵沖銷確認 Modal -->
+  <div class="modal fade" id="reverseModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header bg-danger">
+          <h5 class="modal-title fw-bold">確認執行一鍵沖銷</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" onclick="hideModalById('reverseModal')"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="reverse-entry-id" />
+          <p class="fw-bold mb-2" id="reverse-modal-desc"></p>
+          <p class="small mb-0" style="color:var(--ink-soft);">
+            依據不可變帳本原則，系統將保留原傳票並自動產生一筆正負相反的沖銷傳票，原傳票將標記刪除線且不可重複沖銷。
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-ink-paper btn-stamp" data-bs-dismiss="modal" onclick="hideModalById('reverseModal')">取消</button>
+          <button class="btn btn-ink-red btn-stamp" onclick="confirmReverseEntry()">確認沖銷</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 通用提示 Modal -->
+  <div class="modal fade" id="infoModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header bg-dark">
+          <h5 class="modal-title fw-bold" id="info-modal-title">系統提示</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" onclick="hideModalById('infoModal')"></button>
+        </div>
+        <div class="modal-body fw-bold" id="info-modal-body"></div>
+        <div class="modal-footer">
+          <button class="btn btn-ink-brass btn-stamp" data-bs-dismiss="modal" onclick="hideModalById('infoModal')">我知道了</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Google Apps Script Web App 網址
+    // 部署完 backend/Code.gs 為網頁應用程式後，將取得的 /exec 網址貼至此處
+    const API_URL = "YOUR_APPS_SCRIPT_WEB_APP_EXEC_URL";
+
+    // 全域狀態（採記憶體變數管理，避免 Google Sites iframe 沙盒阻擋 sessionStorage）
+    let currentUser = null;
+    let currentUserId = null;
+    let authMode = "login";
+    let accountTypes = [];
+    let accounts = [];
+    let entries = [];
+    let lines = [];
+    let currentAccFilter = "ALL";
+    let gameCoins = 500;
+    let realNetWorth = 0;
+    let pieChartInst = null;
+    let barChartInst = null;
+
+    // 商店與個人化裝飾狀態（完全獨立於真實帳本資料庫）
+    let shopCategoryFilter = "ALL";
+    let ownedItems = new Set(["theme_classic", "avatar_classic"]);
+    let equippedTheme = "classic";
+    let equippedAvatar = { id: "avatar_classic", boardIcon: "🎩", catchIcon: "🐷", label: "禮帽紳士 / 存錢小豬" };
+    let purchasedSeals = [];
+    let activeBuffs = {
+      magnet: false,       // 接金幣磁鐵（範圍加大 + 金幣 1.5 倍）
+      shieldCharges: 0,    // 防炸彈護盾（抵擋前 2 顆炸彈）
+      doubleDice: false    // 幸運雙倍骰子（獎勵翻倍＋免疫扣分）
+    };
+
+    const SHOP_CATALOG = [
+      {
+        id: "theme_classic", cat: "theme", catLabel: "存摺書皮", name: "經典墨綠存摺",
+        price: 0, swatch: "#1e4d3b", themeKey: "classic",
+        desc: "預設復古銀行墨綠絨布書脊搭配暖米紙頁。"
+      },
+      {
+        id: "theme_burgundy", cat: "theme", catLabel: "存摺書皮", name: "皇室酒紅黑卡版",
+        price: 350, swatch: "#6b1d28", themeKey: "burgundy",
+        desc: "將全站書脊與存摺表頭切換為深酒紅燙金風格。"
+      },
+      {
+        id: "theme_navy", cat: "theme", catLabel: "存摺書皮", name: "深海金庫靛藍版",
+        price: 500, swatch: "#1b365d", themeKey: "navy",
+        desc: "沉穩金融靛藍配霧白紙面，展現專業金庫氣場。"
+      },
+      {
+        id: "theme_obsidian", cat: "theme", catLabel: "存摺書皮", name: "黑曜石私人銀行",
+        price: 750, swatch: "#1f2326", themeKey: "obsidian",
+        desc: "消光黑曜石側欄搭配香檳金框線，頂級 VIP 質感。"
+      },
+      {
+        id: "avatar_classic", cat: "avatar", catLabel: "角色造型", name: "🎩 紳士 ＆ 🐷 小豬",
+        price: 0, boardIcon: "🎩", catchIcon: "🐷",
+        desc: "預設棋盤棋子與 30 秒接金幣主角造型。"
+      },
+      {
+        id: "avatar_royal", cat: "avatar", catLabel: "角色造型", name: "👑 皇冠 ＆ 🦊 招財狐",
+        price: 300, boardIcon: "👑", catchIcon: "🦊",
+        desc: "更換環島棋盤棋子為皇冠、接金幣主角為招財狐。"
+      },
+      {
+        id: "avatar_dragon", cat: "avatar", catLabel: "角色造型", name: "🚀 火箭 ＆ 🐉 守財金龍",
+        price: 600, boardIcon: "🚀", catchIcon: "🐉",
+        desc: "更換棋盤棋子為財富火箭、接金幣主角為守財金龍。"
+      },
+      {
+        id: "seal_auditor", cat: "seal", catLabel: "尊榮印章", name: "🏅 複式記帳特派員",
+        price: 250, sealText: "🏅 複式記帳特派員（商店兌換）",
+        desc: "永久蓋印於「01 總覽與等級」的成就印章欄位。"
+      },
+      {
+        id: "seal_partner", cat: "seal", catLabel: "尊榮印章", name: "💎 華爾街金庫合夥人",
+        price: 650, sealText: "💎 華爾街金庫合夥人（商店兌換）",
+        desc: "象徵頂尖財富地位的專屬暗紅印章，顯示於首頁總覽。"
+      },
+      {
+        id: "boost_magnet", cat: "boost", catLabel: "單局增益", name: "🧲 吸金磁鐵（單局）",
+        price: 150, consumable: true,
+        desc: "下一局 30 秒接金幣吸附範圍加倍，且每枚金幣升級為 +75 分！"
+      },
+      {
+        id: "boost_shield", cat: "boost", catLabel: "單局增益", name: "🛡️ 防炸彈護盾（2 次）",
+        price: 120, consumable: true,
+        desc: "下一局 30 秒接金幣可自動抵擋前 2 顆衝動購物炸彈，不扣分！"
+      },
+      {
+        id: "boost_dice", cat: "boost", catLabel: "單局增益", name: "🎲 幸運雙倍骰子券",
+        price: 180, consumable: true,
+        desc: "下一次擲骰走格子：正獎勵直接翻倍，踩到扣分格自動免疫再送 +100！"
+      },
+      {
+        id: "boost_fireworks", cat: "boost", catLabel: "即時特效", name: "🎊 全場金幣彩帶煙火",
+        price: 80, consumable: true,
+        desc: "立刻在螢幕上施放三波大富翁華麗金色彩帶雨，展示收尾超吸睛！"
+      }
+    ];
+
+    // ==================== 通用工具（含無 Bootstrap 備援彈窗） ====================
+    function showModalById(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (window.bootstrap && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(el).show();
+      } else {
+        el.classList.add("show");
+        el.style.display = "block";
+        el.style.background = "rgba(20, 32, 26, 0.55)";
+      }
+    }
+    function hideModalById(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (window.bootstrap && bootstrap.Modal) {
+        const inst = bootstrap.Modal.getInstance(el);
+        if (inst) inst.hide();
+      }
+      el.classList.remove("show");
+      el.style.display = "none";
+      el.style.background = "";
+    }
+
+    function escapeHtml(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+    function isAccountActive(a) {
+      return String(a.is_active).toUpperCase() !== "FALSE" && a.is_active !== false && a.is_active !== 0;
+    }
+    function showLoading(msg = "雲端試算表同步中，請稍候...") {
+      document.getElementById("loading-text").textContent = msg;
+      document.getElementById("loading-mask").classList.add("show");
+    }
+    function hideLoading() {
+      document.getElementById("loading-mask").classList.remove("show");
+    }
+    function showInfoModal(title, body) {
+      document.getElementById("info-modal-title").textContent = title;
+      document.getElementById("info-modal-body").textContent = body;
+      showModalById("infoModal");
+    }
+    function fmtMoney(n) {
+      return "$" + Number(n || 0).toLocaleString("zh-TW", { maximumFractionDigits: 2 });
+    }
+    function updateCoinsUI() {
+      document.getElementById("game-coins-display").textContent = gameCoins.toLocaleString();
+      const shopBal = document.getElementById("shop-coins-balance");
+      if (shopBal) shopBal.textContent = gameCoins.toLocaleString();
+    }
+    function addCoins(delta) {
+      gameCoins = Math.max(0, gameCoins + delta);
+      updateCoinsUI();
+      renderCoinShop();
+    }
+    function jumpToCoinShop() {
+      const gamesTabBtn = document.querySelectorAll("#main-tabs .nav-link")[5];
+      showSection("games", gamesTabBtn);
+      setTimeout(() => {
+        const el = document.getElementById("coin-shop-section");
+        if (el) el.scrollIntoView({ behavior: "smooth" });
+      }, 60);
+    }
+
+    function extractUserId(res) {
+      return (
+        res?.user_id ??
+        res?.userId ??
+        res?.id ??
+        res?.user?.user_id ??
+        res?.user?.userId ??
+        res?.user?.id ??
+        res?.data?.user_id ??
+        res?.data?.userId ??
+        res?.data?.id ??
+        res?.data?.user?.user_id ??
+        res?.data?.user?.userId ??
+        res?.data?.user?.id ??
+        null
+      );
+    }
+
+    async function apiPost(payload) {
+      const bodyObj = { ...payload };
+      if (
+        bodyObj.action !== "login" &&
+        bodyObj.action !== "register" &&
+        currentUserId !== null &&
+        currentUserId !== "" &&
+        bodyObj.user_id === undefined
+      ) {
+        bodyObj.user_id = currentUserId;
+      }
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(bodyObj)
+      });
+      const data = await res.json();
+      if (data.status === "error" || data.ok === false || data.success === false) {
+        throw new Error(data.message || data.error || "後端處理失敗");
+      }
+      return data;
+    }
+
+    async function apiGet(action, extraParams = {}) {
+      const params = new URLSearchParams({ action, ...extraParams });
+      if (currentUserId !== null && currentUserId !== "") {
+        params.set("user_id", currentUserId);
+      }
+      const res = await fetch(`${API_URL}?${params.toString()}`);
+      const data = await res.json();
+      if (data.status === "error" || data.ok === false || data.success === false) {
+        throw new Error(data.message || data.error || "資料讀取失敗");
+      }
+      return data;
+    }
+
+    // ==================== 會員登入 / 註冊 ====================
+    function switchAuthTab(mode) {
+      authMode = mode;
+      document.getElementById("tab-login-btn").classList.toggle("active", mode === "login");
+      document.getElementById("tab-reg-btn").classList.toggle("active", mode === "register");
+      document.getElementById("auth-submit-btn").textContent =
+        mode === "login" ? "進入我的財富帝國" : "註冊並領取通行證";
+      document.getElementById("auth-msg").classList.add("d-none");
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const username = document.getElementById("auth-username").value.trim();
+      const password = document.getElementById("auth-password").value;
+      const msgEl = document.getElementById("auth-msg");
+      msgEl.classList.add("d-none");
+
+      showLoading(authMode === "login" ? "驗證金庫通行證中..." : "建立新帳號並加密密碼中...");
+      try {
+        const res = await apiPost({ action: authMode, username, password });
+        if (authMode === "register") {
+          msgEl.className = "alert alert-success py-2 small fw-bold rounded-0";
+          msgEl.textContent = "註冊成功！請直接使用剛才的帳密登入。";
+          switchAuthTab("login");
+        } else {
+          const uid = extractUserId(res);
+          if (uid === null || uid === undefined || String(uid).trim() === "") {
+            console.log("登入 API 原始回傳內容：", res);
+            throw new Error(
+              `登入有回應，但找不到 user_id（目前回傳欄位：${Object.keys(res || {}).join(", ") || "無"}）。請檢查 Apps Script 的 login 回傳格式。`
+            );
+          }
+          currentUserId = String(uid).trim();
+          currentUser =
+            res.username ||
+            res.user?.username ||
+            res.data?.username ||
+            res.data?.user?.username ||
+            username;
+          document.getElementById("top-user-info").textContent = `歡迎回來，大富翁 ${currentUser}（ID: ${currentUserId}）`;
+          document.getElementById("auth-view").classList.add("d-none");
+          document.getElementById("app-view").classList.remove("d-none");
+          initDefaults();
+          await refreshAllData();
+        }
+      } catch (err) {
+        msgEl.className = "alert alert-danger py-2 small fw-bold rounded-0";
+        msgEl.textContent = err.message;
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function logout() {
+      stopCoinCatch(false);
+      currentUser = null;
+      currentUserId = null;
+      accountTypes = [];
+      accounts = [];
+      entries = [];
+      lines = [];
+      document.getElementById("app-view").classList.add("d-none");
+      document.getElementById("auth-view").classList.remove("d-none");
+      document.getElementById("auth-password").value = "";
+    }
+
+    function initDefaults() {
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById("entry-date").value = today;
+      document.getElementById("report-month").value = today.slice(0, 7);
+      initProLines();
+      updateCoinsUI();
+      renderActiveBuffs();
+      renderMonopolyBoard();
+      drawCatchIdleCanvas();
+      resetFlipCards();
+      renderCoinShop();
+    }
+
+    function showSection(name, btn) {
+      if (name !== "games") stopCoinCatch(false);
+      document.querySelectorAll(".app-section").forEach(s => s.classList.add("d-none"));
+      document.getElementById("sec-" + name).classList.remove("d-none");
+      document.querySelectorAll("#main-tabs .nav-link").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      if (name === "reports") renderReports();
+      if (name === "games") {
+        renderActiveBuffs();
+        renderCoinShop();
+        if (!catchState) drawCatchIdleCanvas();
+      }
+    }
+
+    // ==================== 同步所有資料表 ====================
+    async function refreshAllData() {
+      if (currentUserId === null || currentUserId === "") {
+        showInfoModal("尚未取得使用者識別碼", "請先登出後重新登入，確保系統取得有效的 user_id。");
+        return;
+      }
+      showLoading("正在從 Google 試算表同步資料...");
+      try {
+        const data = await apiGet("getAll");
+        const src = (data && data.data && !data.account_types && !data.accounts) ? data.data : data;
+        accountTypes = src.account_types || [];
+        accounts = src.accounts || [];
+        entries = src.journal_entries || [];
+        lines = src.journal_lines || [];
+
+        populateSelects();
+        renderOverview();
+        renderAccountsTable();
+        renderLedgerTable();
+        renderReports();
+      } catch (err) {
+        showInfoModal("同步失敗", err.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function getTypeById(id) {
+      return accountTypes.find(t => String(t.type_id) === String(id)) || { name: "未知", normal_balance: "DEBIT" };
+    }
+    function getAccById(id) {
+      return accounts.find(a => String(a.account_id) === String(id)) || { name: "未知帳戶", type_id: 0 };
+    }
+    function formatAccOptions(list) {
+      return list.map(a => {
+        const t = getTypeById(a.type_id);
+        return `<option value="${escapeHtml(a.account_id)}">[${escapeHtml(t.name)}] ${escapeHtml(a.name)}</option>`;
+      }).join("");
+    }
+
+    function populateSelects() {
+      const typeSel = document.getElementById("new-acc-type");
+      typeSel.innerHTML = accountTypes.map(t => `<option value="${escapeHtml(t.type_id)}">${escapeHtml(t.name)}</option>`).join("");
+
+      const activeAccs = accounts.filter(isAccountActive);
+      const allActiveOptHtml = formatAccOptions(activeAccs);
+
+      document.getElementById("f-account").innerHTML = `<option value="">全部帳戶</option>` +
+        accounts.map(a => `<option value="${escapeHtml(a.account_id)}">${escapeHtml(a.name)}</option>`).join("");
+
+      document.querySelectorAll(".pro-acc-select").forEach(sel => {
+        const prev = sel.value;
+        sel.innerHTML = allActiveOptHtml;
+        if (prev) sel.value = prev;
+      });
+
+      populateQuickSelects();
+    }
+
+    function populateQuickSelects() {
+      const kind = document.getElementById("quick-kind").value;
+      const activeAccs = accounts.filter(isAccountActive);
+
+      const assets = activeAccs.filter(a => getTypeById(a.type_id).name.includes("資產"));
+      const liabilities = activeAccs.filter(a => getTypeById(a.type_id).name.includes("負債"));
+      const equities = activeAccs.filter(a => getTypeById(a.type_id).name.includes("權益"));
+      const incomes = activeAccs.filter(a => getTypeById(a.type_id).name.includes("收入"));
+      const expenses = activeAccs.filter(a => getTypeById(a.type_id).name.includes("支出"));
+
+      let fromList = activeAccs;
+      let toList = activeAccs;
+
+      if (kind === "expense") {
+        fromList = [...assets, ...liabilities];
+        toList = expenses;
+        document.getElementById("quick-from-label").textContent = "付款帳戶（貸方 -）";
+        document.getElementById("quick-to-label").textContent = "支出科目（借方 +）";
+      } else if (kind === "income") {
+        fromList = incomes;
+        toList = assets;
+        document.getElementById("quick-from-label").textContent = "收入來源（貸方 -）";
+        document.getElementById("quick-to-label").textContent = "存入帳戶（借方 +）";
+      } else {
+        const balAccs = [...assets, ...liabilities, ...equities];
+        fromList = balAccs;
+        toList = balAccs;
+        document.getElementById("quick-from-label").textContent = "轉出帳戶（貸方 -）";
+        document.getElementById("quick-to-label").textContent = "轉入帳戶（借方 +）";
+      }
+
+      if (!fromList.length) fromList = activeAccs;
+      if (!toList.length) toList = activeAccs;
+
+      const fromSel = document.getElementById("quick-from");
+      const toSel = document.getElementById("quick-to");
+      const prevFrom = fromSel.value;
+      const prevTo = toSel.value;
+
+      fromSel.innerHTML = formatAccOptions(fromList);
+      toSel.innerHTML = formatAccOptions(toList);
+
+      if (fromList.some(a => String(a.account_id) === String(prevFrom))) fromSel.value = prevFrom;
+      if (toList.some(a => String(a.account_id) === String(prevTo))) toSel.value = prevTo;
+
+      if (kind === "transfer" && fromSel.value === toSel.value && toList.length > 1) {
+        toSel.selectedIndex = fromSel.selectedIndex === 0 ? 1 : 0;
+      }
+
+      updateQuickPreview();
+    }
+
+    // ==================== 總覽與 RPG 等級 ====================
+    function calcAccountBalances() {
+      const balMap = {};
+      accounts.forEach(a => balMap[String(a.account_id)] = 0);
+      lines.forEach(l => {
+        const key = String(l.account_id);
+        balMap[key] = (balMap[key] || 0) + Number(l.amount || 0);
+      });
+      return balMap;
+    }
+
+    function renderOverview() {
+      const balMap = calcAccountBalances();
+      let totalAssets = 0;
+      let totalLiabilities = 0;
+
+      accounts.forEach(a => {
+        const t = getTypeById(a.type_id);
+        const raw = balMap[String(a.account_id)] || 0;
+        if (t.name.includes("資產")) totalAssets += raw;
+        if (t.name.includes("負債")) totalLiabilities += -raw;
+      });
+
+      realNetWorth = totalAssets - totalLiabilities;
+      document.getElementById("kpi-assets").textContent = fmtMoney(totalAssets);
+      document.getElementById("kpi-liabilities").textContent = fmtMoney(totalLiabilities);
+      document.getElementById("kpi-networth").textContent = fmtMoney(realNetWorth);
+
+      // RPG 等級計算
+      const ranks = [
+        { lv: 1, name: "見習小資族", min: -9999999, next: 30000 },
+        { lv: 2, name: "理財冒險家", min: 30000, next: 60000 },
+        { lv: 3, name: "黃金地產王", min: 60000, next: 100000 },
+        { lv: 4, name: "城市大富翁", min: 100000, next: 250000 },
+        { lv: 5, name: "金融帝國總裁", min: 250000, next: 500000 },
+        { lv: 6, name: "華爾街傳奇富豪", min: 500000, next: 1000000 }
+      ];
+      let cur = ranks[0];
+      for (const r of ranks) {
+        if (realNetWorth >= r.min) cur = r;
+      }
+      const pct = Math.min(100, Math.max(5, Math.round((realNetWorth / cur.next) * 100)));
+      document.getElementById("rpg-rank-title").textContent = `Lv.${cur.lv} ${cur.name}`;
+      document.getElementById("rpg-next-text").textContent =
+        realNetWorth >= cur.next ? "已達最高傳奇階級" : `距離下一階級還差 ${fmtMoney(cur.next - realNetWorth)}`;
+      const bar = document.getElementById("rpg-progress-bar");
+      bar.style.width = pct + "%";
+      bar.textContent = pct + "%";
+
+      // 成就印章（系統成就 + 商店兌換尊榮印章）
+      const badges = [];
+      if (entries.length >= 1) badges.push({ text: "初出茅廬（完成記帳）", isShop: false });
+      if (entries.length >= 10) badges.push({ text: "記帳達人（10+ 傳票）", isShop: false });
+      if (entries.some(e => e.reversed_entry_id)) badges.push({ text: "稽核守門員（使用沖銷）", isShop: false });
+      if (realNetWorth >= 50000) badges.push({ text: "五萬俱樂部", isShop: false });
+      purchasedSeals.forEach(s => badges.push({ text: s, isShop: true }));
+
+      document.getElementById("rpg-badges").innerHTML = badges.map(b =>
+        `<span class="badge ${b.isShop ? "shop-seal" : ""} px-3 py-2">${escapeHtml(b.text)}</span>`
+      ).join("") || `<span class="text-muted small">開始記帳或至金幣商店兌換印章。</span>`;
+
+      // 最近 5 筆傳票
+      const reversedMap = buildReversedMap();
+      const recent = [...entries].sort((a, b) => Number(b.entry_id) - Number(a.entry_id)).slice(0, 5);
+      document.getElementById("recent-entries-body").innerHTML = recent.map(e => {
+        const revBy = reversedMap[String(e.entry_id)];
+        let status = `<span class="badge bg-success">正常入帳</span>`;
+        if (e.reversed_entry_id) status = `<span class="badge bg-info text-dark">沖銷 #${escapeHtml(e.reversed_entry_id)}</span>`;
+        if (revBy) status = `<span class="badge bg-secondary">已由 #${escapeHtml(revBy)} 沖銷</span>`;
+        return `<tr class="${revBy ? "row-reversed" : ""}">
+          <td class="fw-bold mono-num">#${escapeHtml(e.entry_id)}</td>
+          <td class="mono-num">${escapeHtml(String(e.entry_date).slice(0, 10))}</td>
+          <td>${escapeHtml(e.description)}</td>
+          <td>${status}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    // ==================== F1 帳戶管理 ====================
+    function filterAccounts(cat, btn) {
+      currentAccFilter = cat;
+      document.querySelectorAll("#acc-type-filter button").forEach(b => {
+        b.className = "btn btn-outline-dark";
+      });
+      if (btn) btn.className = "btn btn-dark";
+      renderAccountsTable();
+    }
+
+    function renderAccountsTable() {
+      const filtered = accounts.filter(a => {
+        if (currentAccFilter === "ALL") return true;
+        return getTypeById(a.type_id).name.includes(currentAccFilter);
+      });
+      document.getElementById("accounts-table-body").innerHTML = filtered.map(a => {
+        const t = getTypeById(a.type_id);
+        const active = isAccountActive(a);
+        return `<tr>
+          <td class="mono-num">#${escapeHtml(a.account_id)}</td>
+          <td><span class="badge bg-secondary">${escapeHtml(t.name)}</span></td>
+          <td class="fw-bold">${escapeHtml(a.name)}</td>
+          <td>${active ? '<span class="badge bg-success">啟用中</span>' : '<span class="badge bg-dark">已停用</span>'}</td>
+          <td class="text-end text-nowrap">
+            <button class="btn btn-sm btn-outline-primary" data-id="${escapeHtml(a.account_id)}" data-name="${escapeHtml(a.name)}" onclick="openEditAccount(this.dataset.id, this.dataset.name)">改名</button>
+            <button class="btn btn-sm btn-outline-warning text-dark" data-id="${escapeHtml(a.account_id)}" onclick="toggleAccountStatus(this.dataset.id, ${!active})">${active ? "停用" : "啟用"}</button>
+            <button class="btn btn-sm btn-outline-danger" data-id="${escapeHtml(a.account_id)}" onclick="deleteAccount(this.dataset.id)">刪除</button>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function handleAddAccount(e) {
+      e.preventDefault();
+      const type_id = document.getElementById("new-acc-type").value;
+      const name = document.getElementById("new-acc-name").value.trim();
+      showLoading("新增帳戶中...");
+      try {
+        await apiPost({ action: "add_account", type_id, name });
+        document.getElementById("new-acc-name").value = "";
+        await refreshAllData();
+        showInfoModal("新增成功", `已建立新帳戶「${name}」。`);
+      } catch (err) {
+        showInfoModal("新增失敗", err.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function openEditAccount(id, name) {
+      document.getElementById("edit-acc-id").value = id;
+      document.getElementById("edit-acc-name").value = name;
+      showModalById("editAccountModal");
+    }
+
+    async function confirmEditAccount() {
+      const account_id = document.getElementById("edit-acc-id").value;
+      const name = document.getElementById("edit-acc-name").value.trim();
+      if (!name) return;
+      hideModalById("editAccountModal");
+      showLoading("更新帳戶名稱中...");
+      try {
+        await apiPost({ action: "edit_account", account_id, name });
+        await refreshAllData();
+      } catch (err) {
+        showInfoModal("更新失敗", err.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function toggleAccountStatus(account_id, is_active) {
+      showLoading("切換帳戶狀態中...");
+      try {
+        await apiPost({ action: "toggle_account", account_id, is_active });
+        await refreshAllData();
+      } catch (err) {
+        showInfoModal("切換失敗", err.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function deleteAccount(account_id) {
+      showLoading("檢查外鍵關聯與刪除帳戶中...");
+      try {
+        await apiPost({ action: "delete_account", account_id });
+        await refreshAllData();
+        showInfoModal("刪除成功", "該帳戶無歷史分錄，已安全刪除。");
+      } catch (err) {
+        showInfoModal("外鍵保護已攔截", err.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // ==================== F2 複式記帳 ====================
+    function switchEntryMode(mode) {
+      const isQuick = mode === "quick";
+      document.getElementById("entry-quick-panel").classList.toggle("d-none", !isQuick);
+      document.getElementById("entry-pro-panel").classList.toggle("d-none", isQuick);
+      document.getElementById("mode-quick-btn").className = isQuick ? "btn btn-warning fw-bold" : "btn btn-outline-light fw-bold";
+      document.getElementById("mode-pro-btn").className = !isQuick ? "btn btn-warning fw-bold" : "btn btn-outline-light fw-bold";
+    }
+
+    function updateQuickPreview() {
+      const amt = Number(document.getElementById("quick-amount").value || 0);
+      const fromSel = document.getElementById("quick-from");
+      const toSel = document.getElementById("quick-to");
+      const fromText = escapeHtml(fromSel.options[fromSel.selectedIndex]?.text || "來源帳戶");
+      const toText = escapeHtml(toSel.options[toSel.selectedIndex]?.text || "目標帳戶");
+
+      if (amt <= 0) {
+        document.getElementById("quick-preview").textContent = "請輸入大於 0 的金額以即時預覽自動轉換的複式分錄...";
+        return;
+      }
+      document.getElementById("quick-preview").innerHTML =
+        `借方 (+)：${toText} <span class="text-success">+${amt}</span> ｜ 貸方 (-)：${fromText} <span class="text-danger">-${amt}</span> → 加總 = <b>0.00 ✓</b>`;
+    }
+
+    async function submitQuickEntry() {
+      const entry_date = document.getElementById("entry-date").value;
+      const description = document.getElementById("entry-desc").value.trim();
+      const amt = Number(document.getElementById("quick-amount").value || 0);
+      const fromId = document.getElementById("quick-from").value;
+      const toId = document.getElementById("quick-to").value;
+
+      if (!entry_date || !description || amt <= 0) {
+        return showInfoModal("欄位未填完整", "請填寫日期、摘要與大於 0 的金額！");
+      }
+      if (fromId === toId) {
+        return showInfoModal("帳戶重複", "借方與貸方不能選擇同一個帳戶！");
+      }
+
+      const payloadLines = [
+        { account_id: toId, amount: amt },
+        { account_id: fromId, amount: -amt }
+      ];
+      await sendJournalEntry(entry_date, description, payloadLines);
+    }
+
+    function initProLines() {
+      const box = document.getElementById("pro-lines-container");
+      box.innerHTML = "";
+      addProLine();
+      addProLine();
+    }
+
+    function addProLine() {
+      const box = document.getElementById("pro-lines-container");
+      const activeAccs = accounts.filter(isAccountActive);
+      const optHtml = formatAccOptions(activeAccs);
+
+      const row = document.createElement("div");
+      row.className = "row g-2 mb-2 pro-line-row align-items-center";
+      row.innerHTML = `
+        <div class="col-md-6">
+          <select class="form-select pro-acc-select">${optHtml}</select>
+        </div>
+        <div class="col-md-4">
+          <input type="number" step="0.01" class="form-control mono-num pro-amt-input" placeholder="正數借方 / 負數貸方" oninput="calcProSum()" />
+        </div>
+        <div class="col-md-2">
+          <button class="btn btn-outline-danger w-100 rounded-0" onclick="this.closest('.pro-line-row').remove(); calcProSum();">移除</button>
+        </div>
+      `;
+      box.appendChild(row);
+    }
+
+    function calcProSum() {
+      let sum = 0;
+      document.querySelectorAll(".pro-amt-input").forEach(inp => sum += Number(inp.value || 0));
+      const badge = document.getElementById("pro-sum-badge");
+      if (Math.abs(sum) < 0.001) {
+        badge.className = "badge bg-success";
+        badge.textContent = "0.00 ✓ 平衡";
+      } else {
+        badge.className = "badge bg-danger";
+        badge.textContent = `${sum.toFixed(2)} ✗ 不平衡`;
+      }
+      return sum;
+    }
+
+    async function submitProEntry() {
+      const entry_date = document.getElementById("entry-date").value;
+      const description = document.getElementById("entry-desc").value.trim();
+      const rows = document.querySelectorAll(".pro-line-row");
+      const payloadLines = [];
+
+      rows.forEach(r => {
+        const account_id = r.querySelector(".pro-acc-select").value;
+        const amount = Number(r.querySelector(".pro-amt-input").value || 0);
+        if (account_id && amount !== 0) payloadLines.push({ account_id, amount });
+      });
+
+      if (!entry_date || !description || payloadLines.length < 2) {
+        return showInfoModal("分錄不足", "複式記帳至少需要兩筆非零分錄，並填妥日期與摘要！");
+      }
+      const sum = calcProSum();
+      if (Math.abs(sum) >= 0.001) {
+        return showInfoModal("借貸不平衡攔截", `目前分錄加總為 ${sum.toFixed(2)}，必須等於 0.00 才能寫入資料庫！`);
+      }
+      await sendJournalEntry(entry_date, description, payloadLines);
+    }
+
+    async function sendJournalEntry(entry_date, description, payloadLines) {
+      showLoading("寫入複式傳票並執行後端平衡驗證...");
+      try {
+        await apiPost({ action: "add_entry", entry_date, description, lines: payloadLines });
+        document.getElementById("entry-desc").value = "";
+        document.getElementById("quick-amount").value = "";
+        addCoins(100);
+        if (typeof confetti === "function") {
+          confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 }, colors: ["#c98f21", "#1e4d3b", "#b5382a"] });
+        }
+        await refreshAllData();
+        showInfoModal("記帳成功", "傳票已同步寫入試算表，獲得 +100 遊戲金幣（可前往金幣商店兌換商品）。");
+      } catch (err) {
+        showInfoModal("記帳失敗", err.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // ==================== F3/F4 明細查詢與一鍵沖銷 ====================
+    function buildReversedMap() {
+      const map = {};
+      entries.forEach(e => {
+        if (e.reversed_entry_id) map[String(e.reversed_entry_id)] = e.entry_id;
+      });
+      return map;
+    }
+
+    function clearLedgerFilters() {
+      document.getElementById("f-start").value = "";
+      document.getElementById("f-end").value = "";
+      document.getElementById("f-account").value = "";
+      document.getElementById("f-keyword").value = "";
+      document.getElementById("f-sort").value = "date_desc";
+      renderLedgerTable();
+    }
+
+    function renderLedgerTable() {
+      const start = document.getElementById("f-start").value;
+      const end = document.getElementById("f-end").value;
+      const accId = document.getElementById("f-account").value;
+      const kw = document.getElementById("f-keyword").value.trim().toLowerCase();
+      const sort = document.getElementById("f-sort").value;
+
+      const entryMap = {};
+      entries.forEach(e => entryMap[String(e.entry_id)] = e);
+      const reversedMap = buildReversedMap();
+
+      let joined = lines.map(l => {
+        const e = entryMap[String(l.entry_id)] || {};
+        const a = getAccById(l.account_id);
+        const t = getTypeById(a.type_id);
+        return {
+          entry_id: l.entry_id,
+          entry_date: String(e.entry_date || "").slice(0, 10),
+          description: String(e.description || ""),
+          reversed_entry_id: e.reversed_entry_id || "",
+          reversed_by: reversedMap[String(l.entry_id)] || "",
+          type_name: t.name,
+          account_id: l.account_id,
+          account_name: a.name,
+          amount: Number(l.amount || 0)
+        };
+      });
+
+      joined = joined.filter(r => {
+        if (start && r.entry_date < start) return false;
+        if (end && r.entry_date > end) return false;
+        if (accId && String(r.account_id) !== String(accId)) return false;
+        if (kw && !r.description.toLowerCase().includes(kw) && !r.account_name.toLowerCase().includes(kw)) return false;
+        return true;
+      });
+
+      joined.sort((a, b) => {
+        if (sort === "date_desc") return b.entry_date.localeCompare(a.entry_date) || Number(b.entry_id) - Number(a.entry_id);
+        if (sort === "date_asc") return a.entry_date.localeCompare(b.entry_date) || Number(a.entry_id) - Number(b.entry_id);
+        if (sort === "amt_desc") return Math.abs(b.amount) - Math.abs(a.amount);
+        return Math.abs(a.amount) - Math.abs(b.amount);
+      });
+
+      document.getElementById("ledger-count-badge").textContent = `${joined.length} 筆分錄`;
+      document.getElementById("ledger-table-body").innerHTML = joined.map(r => {
+        let status = `<span class="badge bg-success">正常</span>`;
+        if (r.reversed_entry_id) status = `<span class="badge bg-info text-dark">沖銷 #${escapeHtml(r.reversed_entry_id)}</span>`;
+        if (r.reversed_by) status = `<span class="badge bg-secondary">已由 #${escapeHtml(r.reversed_by)} 沖銷</span>`;
+
+        const canReverse = !r.reversed_entry_id && !r.reversed_by;
+        const amtClass = r.amount >= 0 ? "text-success fw-bold" : "text-danger fw-bold";
+        return `<tr class="${r.reversed_by ? "row-reversed" : ""}">
+          <td class="fw-bold mono-num">#${escapeHtml(r.entry_id)}</td>
+          <td class="mono-num">${escapeHtml(r.entry_date)}</td>
+          <td>${escapeHtml(r.description)}</td>
+          <td><span class="badge bg-light text-dark border">${escapeHtml(r.type_name)}</span></td>
+          <td>${escapeHtml(r.account_name)}</td>
+          <td class="text-end ${amtClass}">${r.amount >= 0 ? "+" : ""}${r.amount.toLocaleString()}</td>
+          <td>${status}</td>
+          <td class="text-end">
+            ${canReverse ? `<button class="btn btn-sm btn-outline-danger fw-bold" data-id="${escapeHtml(r.entry_id)}" data-desc="${escapeHtml(r.description)}" onclick="openReverseModal(this.dataset.id, this.dataset.desc)">一鍵沖銷</button>` : `<span class="text-muted">—</span>`}
+          </td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="8" class="text-center py-4 text-muted">查無符合條件的明細紀錄</td></tr>`;
+    }
+
+    function openReverseModal(entryId, desc) {
+      document.getElementById("reverse-entry-id").value = entryId;
+      document.getElementById("reverse-modal-desc").textContent = `確定要沖銷傳票 #${entryId}（${desc}）嗎？`;
+      showModalById("reverseModal");
+    }
+
+    async function confirmReverseEntry() {
+      const entry_id = document.getElementById("reverse-entry-id").value;
+      hideModalById("reverseModal");
+      showLoading("正在產生正負相反的沖銷傳票...");
+      try {
+        await apiPost({ action: "reverse_entry", entry_id });
+        await refreshAllData();
+        showInfoModal("沖銷完成", `傳票 #${entry_id} 已成功沖銷，帳戶餘額已自動抵銷還原。`);
+      } catch (err) {
+        showInfoModal("沖銷失敗", err.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // ==================== F5 統計報表與圖表 ====================
+    function renderReports() {
+      const targetMonth = document.getElementById("report-month").value;
+      const entryDateMap = {};
+      entries.forEach(e => entryDateMap[String(e.entry_id)] = String(e.entry_date || "").slice(0, 7));
+
+      const expMap = {};
+      let monthTotal = 0;
+      lines.forEach(l => {
+        if (entryDateMap[String(l.entry_id)] !== targetMonth) return;
+        const a = getAccById(l.account_id);
+        const t = getTypeById(a.type_id);
+        if (t.name.includes("支出")) {
+          expMap[a.name] = (expMap[a.name] || 0) + Number(l.amount || 0);
+        }
+      });
+      const expLabels = Object.keys(expMap).filter(k => expMap[k] > 0);
+      const expVals = expLabels.map(k => expMap[k]);
+      monthTotal = expVals.reduce((a, b) => a + b, 0);
+      document.getElementById("report-month-total").textContent = `${targetMonth} 月度總支出：${fmtMoney(monthTotal)}`;
+
+      const balMap = calcAccountBalances();
+      const summaryRows = [];
+      const barLabels = [];
+      const barVals = [];
+
+      accounts.forEach(a => {
+        const t = getTypeById(a.type_id);
+        const raw = balMap[String(a.account_id)] || 0;
+        if (t.name.includes("資產") || t.name.includes("負債")) {
+          const displayVal = t.name.includes("負債") ? -raw : raw;
+          summaryRows.push({ type: t.name, name: a.name, val: displayVal });
+          if (displayVal !== 0) {
+            barLabels.push(a.name);
+            barVals.push(displayVal);
+          }
+        }
+      });
+
+      document.getElementById("report-summary-body").innerHTML = summaryRows.map(r =>
+        `<tr><td>${escapeHtml(r.type)}</td><td class="fw-bold">${escapeHtml(r.name)}</td><td class="text-end fw-bold mono-num">${fmtMoney(r.val)}</td></tr>`
+      ).join("");
+
+      if (typeof Chart !== "function") return;
+
+      if (pieChartInst) pieChartInst.destroy();
+      pieChartInst = new Chart(document.getElementById("expense-pie-chart"), {
+        type: "doughnut",
+        data: {
+          labels: expLabels.length ? expLabels : ["本月無支出"],
+          datasets: [{
+            data: expVals.length ? expVals : [1],
+            backgroundColor: expVals.length ? ["#b5382a", "#c98f21", "#1e4d3b", "#2b6b72", "#7d4e2d", "#4a4063"] : ["#dcd5c5"],
+            borderColor: "#fbf8f1",
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: { color: "#1d241f", font: { family: "Noto Sans TC, Microsoft JhengHei, sans-serif", size: 12 } }
+            }
+          }
+        }
+      });
+
+      if (barChartInst) barChartInst.destroy();
+      barChartInst = new Chart(document.getElementById("balance-bar-chart"), {
+        type: "bar",
+        data: {
+          labels: barLabels,
+          datasets: [{ label: "即時餘額 (NTD)", data: barVals, backgroundColor: getComputedStyle(document.body).getPropertyValue("--green").trim() || "#1e4d3b", borderRadius: 1 }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#4e5850" }, grid: { color: "rgba(29,36,31,0.1)" } },
+            y: { ticks: { color: "#1d241f" }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    // ==================== 🎲 大富翁樂園（三款互動小遊戲 + 金幣百貨商店） ====================
+    function renderActiveBuffs() {
+      const box = document.getElementById("active-buffs-bar");
+      const chips = [];
+      if (activeBuffs.magnet) chips.push("🧲 吸金磁鐵待命中（下局接金幣生效）");
+      if (activeBuffs.shieldCharges > 0) chips.push(`🛡️ 防炸彈護盾待命中（可擋 ${activeBuffs.shieldCharges} 顆炸彈）`);
+      if (activeBuffs.doubleDice) chips.push("🎲 幸運雙倍骰子券待命中（下次擲骰生效）");
+      box.innerHTML = chips.map(c => `<span class="buff-chip">${c}</span>`).join("");
+      const avatarHint = document.getElementById("catch-avatar-hint");
+      if (avatarHint) avatarHint.textContent = equippedAvatar.catchIcon;
+    }
+
+    // 遊戲一：擲骰環島棋盤
+    const boardTiles = [
+      { name: "起點發薪", icon: "🏁", delta: 200 },
+      { name: "定存配息", icon: "🏦", delta: 120 },
+      { name: "手搖飲誘惑", icon: "🧋", delta: -60 },
+      { name: "ETF 股利", icon: "📈", delta: 180 },
+      { name: "機會命運", icon: "❓", delta: 150 },
+      { name: "衝動網購", icon: "📦", delta: -100 },
+      { name: "記帳紅利", icon: "⭐", delta: 100 },
+      { name: "神秘金庫", icon: "💎", delta: 300 }
+    ];
+    let playerPos = 0;
+
+    function renderMonopolyBoard() {
+      document.getElementById("monopoly-board").innerHTML = boardTiles.map((t, idx) => `
+        <div class="board-cell ${idx === playerPos ? "active-cell" : ""}">
+          ${idx === playerPos ? `<span class="player-token">${equippedAvatar.boardIcon}</span>` : ""}
+          <div class="fs-5">${t.icon}</div>
+          <div>${t.name}</div>
+          <small class="${t.delta >= 0 ? "text-success" : "text-danger"}">${t.delta >= 0 ? "+" : ""}${t.delta}</small>
+        </div>
+      `).join("");
+    }
+
+    function rollMonopolyDice() {
+      const dice = Math.floor(Math.random() * 6) + 1;
+      playerPos = (playerPos + dice) % boardTiles.length;
+      const tile = boardTiles[playerPos];
+      let finalDelta = tile.delta;
+      let extraMsg = "";
+
+      if (activeBuffs.doubleDice) {
+        activeBuffs.doubleDice = false;
+        if (tile.delta < 0) {
+          finalDelta = 100;
+          extraMsg = "（🎲 幸運雙倍券發動：免疫扣分並反賺 +100！）";
+        } else {
+          finalDelta = tile.delta * 2;
+          extraMsg = "（🎲 幸運雙倍券發動：獎勵翻倍！）";
+        }
+        renderActiveBuffs();
+      }
+
+      addCoins(finalDelta);
+      renderMonopolyBoard();
+      document.getElementById("monopoly-log").textContent =
+        `🎲 擲出 ${dice} 點，抵達「${tile.name}」，遊戲金幣 ${finalDelta >= 0 ? "+" : ""}${finalDelta}。${extraMsg}`;
+    }
+
+    // 遊戲二：30 秒悠閒接金幣（快取向量精靈 + 真實秒數計時 + 高 DPI 順暢渲染）
+    let catchState = null;
+    const catchSprites = (function buildCatchSprites() {
+      function mk(size, fn) {
+        const c = document.createElement("canvas");
+        c.width = size; c.height = size;
+        fn(c.getContext("2d"), size);
+        return c;
+      }
+      const coin = mk(34, (g, s) => {
+        const cx = s / 2, cy = s / 2, r = 13;
+        const grad = g.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, r);
+        grad.addColorStop(0, "#fff4bd");
+        grad.addColorStop(0.65, "#e6ad3a");
+        grad.addColorStop(1, "#9c6a10");
+        g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = grad; g.fill();
+        g.lineWidth = 1.8; g.strokeStyle = "#fde68a"; g.stroke();
+        g.fillStyle = "#5c3902";
+        g.font = "bold 15px Georgia, serif";
+        g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText("$", cx, cy + 1);
+      });
+      const bomb = mk(34, (g, s) => {
+        const cx = s / 2, cy = s / 2 + 2, r = 11;
+        g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2);
+        g.fillStyle = "#1f2937"; g.fill();
+        g.lineWidth = 1.8; g.strokeStyle = "#ef4444"; g.stroke();
+        g.beginPath(); g.moveTo(cx + 3, cy - r); g.quadraticCurveTo(cx + 8, cy - r - 6, cx + 11, cy - r - 3);
+        g.lineWidth = 2; g.strokeStyle = "#fbbf24"; g.stroke();
+        g.beginPath(); g.arc(cx + 11, cy - r - 3, 2.5, 0, Math.PI * 2);
+        g.fillStyle = "#f97316"; g.fill();
+        g.fillStyle = "#fca5a5";
+        g.font = "bold 12px monospace";
+        g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText("×", cx, cy + 1);
+      });
+      return { coin, bomb, avatarCache: {} };
+    })();
+
+    function getAvatarSprite(emoji) {
+      if (catchSprites.avatarCache[emoji]) return catchSprites.avatarCache[emoji];
+      const c = document.createElement("canvas");
+      c.width = 48; c.height = 48;
+      const g = c.getContext("2d");
+      g.font = "34px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(emoji, 24, 26);
+      catchSprites.avatarCache[emoji] = c;
+      return c;
+    }
+
+    function drawCatchIdleCanvas() {
+      const canvas = document.getElementById("catch-canvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "rgba(244, 230, 193, 0.92)";
+      ctx.font = "bold 15px 'Noto Sans TC', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("點擊上方「開始 30 秒挑戰」接住金幣！", canvas.width / 2, canvas.height / 2 - 14);
+      const av = getAvatarSprite(equippedAvatar.catchIcon);
+      ctx.drawImage(av, canvas.width / 2 - 24, canvas.height - 54);
+      ctx.textAlign = "left";
+    }
+
+    function stopCoinCatch(finishWithReward = false) {
+      if (!catchState) return;
+      const st = catchState;
+      catchState = null;
+
+      if (st.anim) cancelAnimationFrame(st.anim);
+      st.canvas.removeEventListener("mousemove", st.onMouse);
+      st.canvas.removeEventListener("touchmove", st.onTouch);
+      window.removeEventListener("keydown", st.onKeyDown);
+      window.removeEventListener("keyup", st.onKeyUp);
+      st.btn.disabled = false;
+
+      if (finishWithReward) {
+        const earned = Math.max(0, st.score);
+        addCoins(earned);
+        showInfoModal("30 秒挑戰結束", `本局獲得 ${st.score} 分，已入帳 +${earned} 遊戲金幣（可到下方金幣商店消費）。`);
+      }
+      drawCatchIdleCanvas();
+    }
+
+    function startCoinCatch() {
+      stopCoinCatch(false);
+
+      const btn = document.getElementById("catch-start-btn");
+      btn.disabled = true;
+      const canvas = document.getElementById("catch-canvas");
+      const ctx = canvas.getContext("2d");
+      const avSprite = getAvatarSprite(equippedAvatar.catchIcon);
+
+      const useMagnet = activeBuffs.magnet;
+      let shieldLeft = activeBuffs.shieldCharges;
+      activeBuffs.magnet = false;
+      activeBuffs.shieldCharges = 0;
+      renderActiveBuffs();
+
+      const GAME_SEC = 30;
+      const startWall = Date.now();
+      const st = {
+        btn,
+        canvas,
+        timeLeft: GAME_SEC,
+        score: 0,
+        playerX: canvas.width / 2,
+        targetX: canvas.width / 2,
+        keys: { left: false, right: false },
+        items: [],
+        popups: [],
+        spawnAccum: 0,
+        lastTime: performance.now(),
+        anim: null,
+        onMouse: null,
+        onTouch: null,
+        onKeyDown: null,
+        onKeyUp: null
+      };
+      catchState = st;
+
+      document.getElementById("catch-time").textContent = st.timeLeft;
+      document.getElementById("catch-score").textContent = st.score;
+
+      function updateTargetX(clientX) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width) return;
+        const rawX = ((clientX - rect.left) / rect.width) * canvas.width;
+        st.targetX = Math.max(24, Math.min(canvas.width - 24, rawX));
+      }
+      st.onMouse = e => updateTargetX(e.clientX);
+      st.onTouch = e => { if (e.touches[0]) updateTargetX(e.touches[0].clientX); };
+      st.onKeyDown = e => {
+        if (e.key === "ArrowLeft") st.keys.left = true;
+        if (e.key === "ArrowRight") st.keys.right = true;
+      };
+      st.onKeyUp = e => {
+        if (e.key === "ArrowLeft") st.keys.left = false;
+        if (e.key === "ArrowRight") st.keys.right = false;
+      };
+
+      canvas.addEventListener("mousemove", st.onMouse);
+      canvas.addEventListener("touchmove", st.onTouch, { passive: true });
+      window.addEventListener("keydown", st.onKeyDown);
+      window.addEventListener("keyup", st.onKeyUp);
+
+      function loop(now) {
+        if (catchState !== st) return;
+        const dt = Math.max(0, Math.min((now - st.lastTime) / 1000, 0.05));
+        st.lastTime = now;
+
+        // 以真實時鐘計算剩餘秒數，零漂移
+        const elapsedSec = (Date.now() - startWall) / 1000;
+        const remain = Math.max(0, Math.ceil(GAME_SEC - elapsedSec));
+        if (remain !== st.timeLeft) {
+          st.timeLeft = remain;
+          document.getElementById("catch-time").textContent = st.timeLeft;
+        }
+        if (elapsedSec >= GAME_SEC) {
+          stopCoinCatch(true);
+          return;
+        }
+
+        // 鍵盤緩速控制 + 滑鼠柔和跟隨
+        if (st.keys.left) st.targetX = Math.max(24, st.targetX - 240 * dt);
+        if (st.keys.right) st.targetX = Math.min(canvas.width - 24, st.targetX + 240 * dt);
+        st.playerX += (st.targetX - st.playerX) * Math.min(1, 10 * dt);
+
+        // 固定每 0.65 秒生成一顆，落下速度 60~102 px/秒（從容悠閒）
+        st.spawnAccum += dt;
+        if (st.spawnAccum >= 0.65) {
+          st.spawnAccum = 0;
+          st.items.push({
+            x: 24 + Math.random() * (canvas.width - 48),
+            y: -18,
+            bomb: Math.random() < 0.24,
+            vy: 60 + Math.random() * 42
+          });
+        }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 頂部進度細條
+        ctx.fillStyle = "rgba(226, 189, 107, 0.22)";
+        ctx.fillRect(0, 0, canvas.width, 4);
+        ctx.fillStyle = "#e6c16d";
+        ctx.fillRect(0, 0, canvas.width * Math.max(0, 1 - elapsedSec / GAME_SEC), 4);
+
+        if (useMagnet || shieldLeft > 0) {
+          ctx.fillStyle = "rgba(245, 230, 196, 0.92)";
+          ctx.font = "bold 12px 'IBM Plex Mono', monospace";
+          const hud = [];
+          if (useMagnet) hud.push("MAGNET 1.5x");
+          if (shieldLeft > 0) hud.push(`SHIELD x${shieldLeft}`);
+          ctx.fillText(hud.join("  |  "), 12, 22);
+        }
+
+        if (useMagnet) {
+          ctx.beginPath();
+          ctx.arc(st.playerX, canvas.height - 28, 46, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(230, 193, 109, 0.55)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        ctx.drawImage(avSprite, st.playerX - 24, canvas.height - 54);
+
+        const catchRadius = useMagnet ? 54 : 32;
+        const coinValue = useMagnet ? 75 : 50;
+
+        for (let i = st.items.length - 1; i >= 0; i--) {
+          const it = st.items[i];
+          it.y += it.vy * dt;
+
+          if (useMagnet && !it.bomb && it.y > canvas.height - 125 && Math.abs(it.x - st.playerX) < 110) {
+            it.x += (st.playerX - it.x) * 4.5 * dt;
+          }
+
+          const sp = it.bomb ? catchSprites.bomb : catchSprites.coin;
+          ctx.drawImage(sp, it.x - 17, it.y - 17);
+
+          if (it.y > canvas.height - 46 && it.y < canvas.height + 6 && Math.abs(it.x - st.playerX) < catchRadius) {
+            if (it.bomb) {
+              if (shieldLeft > 0) {
+                shieldLeft--;
+                st.popups.push({ x: it.x, y: canvas.height - 48, text: "擋下!", color: "#93c5fd", life: 0.85 });
+              } else {
+                st.score -= 80;
+                st.popups.push({ x: it.x, y: canvas.height - 48, text: "-80", color: "#f87171", life: 0.85 });
+              }
+            } else {
+              st.score += coinValue;
+              st.popups.push({ x: it.x, y: canvas.height - 48, text: `+${coinValue}`, color: "#fde047", life: 0.85 });
+            }
+            document.getElementById("catch-score").textContent = st.score;
+            st.items.splice(i, 1);
+          } else if (it.y > canvas.height + 24) {
+            st.items.splice(i, 1);
+          }
+        }
+
+        for (let i = st.popups.length - 1; i >= 0; i--) {
+          const p = st.popups[i];
+          p.y -= 36 * dt;
+          p.life -= dt;
+          if (p.life <= 0) {
+            st.popups.splice(i, 1);
+            continue;
+          }
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.font = "bold 15px 'IBM Plex Mono', monospace";
+          ctx.fillText(p.text, p.x - 14, p.y);
+          ctx.globalAlpha = 1;
+        }
+
+        st.anim = requestAnimationFrame(loop);
+      }
+      st.anim = requestAnimationFrame(loop);
+    }
+
+    // 遊戲三：3D 機會命運翻牌
+    function resetFlipCards() {
+      const bonus = Math.max(100, Math.round(realNetWorth * 0.005));
+      const cards = [
+        { front: "機會卡", back: `複利效應發威！依真實淨值發放專屬股利 +${bonus} 金幣`, delta: bonus },
+        { front: "神秘金庫", back: "恭喜抽中大富翁頭獎！獲得 +300 遊戲金幣", delta: 300 },
+        { front: "命運卡", back: "複式記帳防呆成功，獲得稽核獎勵 +150 遊戲金幣", delta: 150 }
+      ].sort(() => Math.random() - 0.5);
+
+      document.getElementById("flip-cards-row").innerHTML = cards.map((c) => `
+        <div class="col-md-4">
+          <div class="flip-card" onclick="flipCard(this, ${c.delta})">
+            <div class="flip-inner">
+              <div class="flip-front"><div class="fs-4 mb-1">${c.front}</div><small>CLICK TO FLIP</small></div>
+              <div class="flip-back">${c.back}</div>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function flipCard(el, delta) {
+      if (el.classList.contains("flipped")) return;
+      el.classList.add("flipped");
+      addCoins(delta);
+    }
+
+    // ==================== 🏦 金幣百貨商店（花費金幣專區） ====================
+    function filterShop(cat, btn) {
+      shopCategoryFilter = cat;
+      document.querySelectorAll("#shop-cat-filter button").forEach(b => {
+        b.className = "btn btn-outline-dark";
+      });
+      if (btn) btn.className = "btn btn-dark";
+      renderCoinShop();
+    }
+
+    function renderCoinShop() {
+      const grid = document.getElementById("coin-shop-grid");
+      if (!grid) return;
+      const items = SHOP_CATALOG.filter(it => shopCategoryFilter === "ALL" || it.cat === shopCategoryFilter);
+
+      grid.innerHTML = items.map(it => {
+        const owned = !it.consumable && ownedItems.has(it.id);
+        const isEquipped =
+          (it.cat === "theme" && equippedTheme === it.themeKey) ||
+          (it.cat === "avatar" && equippedAvatar.id === it.id) ||
+          (it.cat === "seal" && owned);
+
+        let btnHtml = "";
+        if (isEquipped) {
+          btnHtml = `<button class="btn btn-sm btn-ink-paper btn-stamp" disabled>${it.cat === "seal" ? "已蓋印於總覽" : "目前套用中"}</button>`;
+        } else if (owned) {
+          btnHtml = `<button class="btn btn-sm btn-ink-green btn-stamp" onclick="handleShopAction('${it.id}')">立即套用</button>`;
+        } else {
+          const canAfford = gameCoins >= it.price;
+          btnHtml = `<button class="btn btn-sm ${canAfford ? "btn-ink-brass" : "btn-ink-paper"} btn-stamp" ${canAfford ? "" : "disabled"} onclick="handleShopAction('${it.id}')">${canAfford ? "兌換購買" : "金幣不足"}</button>`;
+        }
+
+        const swatchHtml = it.swatch ? `<span class="shop-swatch" style="background:${it.swatch};"></span>` : "";
+        return `
+          <div class="shop-item ${isEquipped ? "equipped" : ""}">
+            <div>
+              <div class="shop-cat-tag">${it.catLabel}</div>
+              <div class="shop-item-title">${swatchHtml}${escapeHtml(it.name)}</div>
+              <div class="shop-item-desc">${escapeHtml(it.desc)}</div>
+            </div>
+            <div class="shop-item-foot">
+              <span class="shop-price">${it.price === 0 ? "免費預設" : `${it.price} 🪙`}</span>
+              ${btnHtml}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function handleShopAction(itemId) {
+      const item = SHOP_CATALOG.find(i => i.id === itemId);
+      if (!item) return;
+
+      if (!item.consumable && ownedItems.has(item.id)) {
+        applyPermanentItem(item);
+        renderCoinShop();
+        return;
+      }
+
+      if (gameCoins < item.price) {
+        return showInfoModal("金幣不足", `兌換「${item.name}」需要 ${item.price} 🪙，請透過記帳或玩小遊戲累積金幣。`);
+      }
+
+      gameCoins -= item.price;
+      updateCoinsUI();
+
+      if (!item.consumable) {
+        ownedItems.add(item.id);
+        applyPermanentItem(item);
+        if (typeof confetti === "function") {
+          confetti({ particleCount: 45, spread: 60, origin: { y: 0.7 } });
+        }
+        renderCoinShop();
+        showInfoModal("兌換成功", `已花費 ${item.price} 🪙 解鎖並套用「${item.name}」！`);
+        return;
+      }
+
+      if (item.id === "boost_magnet") {
+        activeBuffs.magnet = true;
+        renderActiveBuffs();
+        renderCoinShop();
+        showInfoModal("道具已裝備", "🧲 吸金磁鐵已就緒！開始下一局 30 秒接金幣時將自動啟動（範圍加倍、單枚 +75 分）。");
+      } else if (item.id === "boost_shield") {
+        activeBuffs.shieldCharges += 2;
+        renderActiveBuffs();
+        renderCoinShop();
+        showInfoModal("道具已裝備", `🛡️ 防炸彈護盾已充能（目前可擋 ${activeBuffs.shieldCharges} 顆炸彈），下局接金幣自動生效！`);
+      } else if (item.id === "boost_dice") {
+        activeBuffs.doubleDice = true;
+        renderActiveBuffs();
+        renderCoinShop();
+        showInfoModal("道具已裝備", "🎲 幸運雙倍骰子券已就緒！下一次擲骰前進將獎勵翻倍並免疫扣分。");
+      } else if (item.id === "boost_fireworks") {
+        renderCoinShop();
+        if (typeof confetti === "function") {
+          const colors = ["#c98f21", "#fde047", "#1e4d3b", "#b5382a", "#f4e6c1"];
+          confetti({ particleCount: 90, spread: 80, origin: { x: 0.25, y: 0.65 }, colors });
+          setTimeout(() => confetti({ particleCount: 90, spread: 80, origin: { x: 0.75, y: 0.65 }, colors }), 240);
+          setTimeout(() => confetti({ particleCount: 120, spread: 110, origin: { x: 0.5, y: 0.45 }, colors }), 480);
+        }
+      }
+    }
+
+    function applyPermanentItem(item) {
+      if (item.cat === "theme") {
+        equippedTheme = item.themeKey;
+        document.body.setAttribute("data-theme", item.themeKey);
+        if (barChartInst) renderReports();
+      } else if (item.cat === "avatar") {
+        equippedAvatar = { id: item.id, boardIcon: item.boardIcon, catchIcon: item.catchIcon, label: item.name };
+        renderMonopolyBoard();
+        renderActiveBuffs();
+        if (!catchState) drawCatchIdleCanvas();
+      } else if (item.cat === "seal") {
+        if (!purchasedSeals.includes(item.sealText)) {
+          purchasedSeals.push(item.sealText);
+          renderOverview();
+        }
+      }
+    }
+  </script>
+</body>
+</html>
